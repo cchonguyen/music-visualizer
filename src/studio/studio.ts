@@ -63,8 +63,8 @@ export { AUDIO_SOURCE_LABELS, TRANSITION_STYLE_LABELS, ENUM_OPTION_LABELS, forma
 import { type ControlHelperDescriptor, renderHelperContent, attachControlHelper } from './helperBar';
 export { STUDIO_HELPER_IDLE_TEXT, renderHelperContent, attachControlHelper, attachSpecHelper, isChangedFromDefault, attachResetControl } from './helperBar';
 export type { ControlHelperDescriptor } from './helperBar';
-import { renderPresetSelectHierarchy } from './presetPicker';
-export { SYSTEM_OPTGROUP_LABELS, renderPresetSelectHierarchy } from './presetPicker';
+import { buildStudioPresetThumb, renderPresetSelectHierarchy } from './presetPicker';
+export { buildStudioPresetThumb, SYSTEM_OPTGROUP_LABELS, renderPresetSelectHierarchy } from './presetPicker';
 import { formatLayerTitle, formatLayerLabel, warpTypeOptions, newWarpOperator, fillWarpParams, describeWarpOperator, REACTION_STYLE_GLOBAL, reactionStyleOptions, reactionTargetKey, parseReactionTargetKey, reactionTargets, newReaction, triggerOf, describeReaction, linkTargets } from './editorHelpers';
 export { formatLayerTitle, formatLayerLabel, warpTypeOptions, newWarpOperator, fillWarpParams, describeWarpOperator, REACTION_STYLE_GLOBAL, reactionStyleOptions, reactionTargetKey, parseReactionTargetKey, reactionTargets, newReaction, triggerOf, describeReaction, linkTargets } from './editorHelpers';
 export type { ReactionTargetChoice } from './editorHelpers';
@@ -854,6 +854,13 @@ export class Studio {
       this.presetSelectEl = selectEl;
       renderPresetSelectHierarchy(selectEl, session, id);
       selectEl.addEventListener?.('change', () => onSelectPreset(selectEl.value));
+    }
+    const thumbDoc = this.body.ownerDocument ?? (typeof document !== 'undefined' ? document : null);
+    if (thumbDoc && typeof presetBinding?.element?.parentElement?.insertBefore === 'function') {
+      presetBinding.element.parentElement.insertBefore(
+        buildStudioPresetThumb(thumbDoc, id, entry.preset.name),
+        presetBinding.element,
+      );
     }
     // Admin mode status (Slice 11.4)
     const isAdmin = this.isAdmin();
