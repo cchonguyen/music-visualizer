@@ -1,6 +1,34 @@
 // Studio preset picker: the dropdown grouped into system folders, user folders and loose presets (Slice 10.3).
 import { SYSTEM_SUBFOLDER_LABELS, type SystemSubfolder } from '../presets/builtin';
 import { type PresetSession, type SessionEntry } from '../presets/session';
+import { THUMB_HEIGHT, THUMB_WIDTH, thumbnailFallbackLabel, thumbnailFor } from '../ui/thumbnails';
+
+/** Build a square still-frame thumbnail anchor for the active Studio preset, with monogram fallback. */
+export function buildStudioPresetThumb(
+  doc: Document,
+  id: string,
+  name: string,
+  thumbUrl: string | undefined = thumbnailFor(id),
+): HTMLElement {
+  const wrap = doc.createElement('div');
+  wrap.className = 'studio-preset-thumb';
+  wrap.setAttribute('data-preset-id', id);
+  if (thumbUrl) {
+    const img = doc.createElement('img');
+    img.src = thumbUrl;
+    img.alt = '';
+    img.width = THUMB_WIDTH;
+    img.height = THUMB_HEIGHT;
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    wrap.appendChild(img);
+  } else {
+    wrap.classList.add('studio-preset-thumb-fallback');
+    wrap.setAttribute('aria-hidden', 'true');
+    wrap.textContent = thumbnailFallbackLabel(name);
+  }
+  return wrap;
+}
 
 /** Preset picker group names: the system folder names with a "System:" prefix. */
 export const SYSTEM_OPTGROUP_LABELS: Readonly<Record<SystemSubfolder, string>> = {

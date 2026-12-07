@@ -882,3 +882,6 @@ dialog#shortcuts .short { display: none; }
 .preset-cost-heavy { background: var(--bad-tint); color: var(--bad); }
 .preset-card-fav { flex: none; font: inherit; color: var(--text); background: none; border: 0; min-width: 32px; min-height: 32px; cursor: pointer; font-size: 1.1em; }
 .preset-card-fav[aria-pressed="true"] { color: var(--focus); }
+.studio-preset-thumb { width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: var(--surface-sunken); border: 1px solid var(--line); border-radius: var(--radius-0); margin-bottom: 6px; display: flex; align-items: center; justify-content: center; }
+.studio-preset-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.studio-preset-thumb-fallback { font: 500 12px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }

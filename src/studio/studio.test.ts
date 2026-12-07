@@ -5340,3 +5340,47 @@ describe('Slice 29.2: Deferred Pane Disposal on Rebind', () => {
     expect(secondPane.dispose).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('buildStudioPresetThumb (Slice 32.459)', () => {
+  it('renders a still-frame img when a captured thumbnail exists and a monogram fallback otherwise', async () => {
+    const { buildStudioPresetThumb } = await import('./presetPicker');
+    const makeDoc = () => ({
+      createElement: (tag: string) => {
+        const attrs = new Map<string, string>();
+        const children: any[] = [];
+        const classes = new Set<string>();
+        return {
+          tagName: tag.toUpperCase(),
+          className: '',
+          textContent: '',
+          src: '',
+          alt: '',
+          width: 0,
+          height: 0,
+          loading: '',
+          decoding: '',
+          children,
+          classList: {
+            add: (c: string) => classes.add(c),
+            has: (c: string) => classes.has(c),
+          },
+          setAttribute: (k: string, v: string) => attrs.set(k, v),
+          getAttribute: (k: string) => attrs.get(k) ?? null,
+          appendChild: (c: any) => { children.push(c); return c; },
+        };
+      },
+    }) as unknown as Document;
+
+    const withThumb = buildStudioPresetThumb(makeDoc(), 'p1', 'Curl Fluid', 'data:image/jpeg;base64,AAA') as any;
+    expect(withThumb.className).toBe('studio-preset-thumb');
+    expect(withThumb.getAttribute('data-preset-id')).toBe('p1');
+    expect(withThumb.children).toHaveLength(1);
+    expect(withThumb.children[0].tagName).toBe('IMG');
+    expect(withThumb.children[0].src).toBe('data:image/jpeg;base64,AAA');
+
+    const fallback = buildStudioPresetThumb(makeDoc(), 'p2', 'Curl Fluid', undefined) as any;
+    expect(fallback.classList.has('studio-preset-thumb-fallback')).toBe(true);
+    expect(fallback.children).toHaveLength(0);
+    expect(fallback.textContent.length).toBeGreaterThan(0);
+  });
+});
