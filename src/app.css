@@ -78,8 +78,6 @@
   width: max-content;
   white-space: normal;
   text-align: center;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   transition: opacity var(--duration-fast) ease;
 }
 

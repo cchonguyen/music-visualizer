@@ -13,9 +13,7 @@
   flex-direction: column;
   justify-content: center;
   gap: 2px;
-  background: color-mix(in oklch, var(--surface-raised) 94%, transparent);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: var(--surface-raised);
   border-top: 1px solid var(--line);
   font-size: 12px;
   line-height: 1.4;
@@ -59,9 +57,10 @@
 .tp-rotv .tp-lblv.studio-control-highlight,
 .tp-rotv .tp-btnv.studio-control-highlight {
   background: var(--accent-tint);
-  border-radius: 4px;
+  border-radius: var(--radius-0);
   box-shadow: inset 3px 0 0 var(--accent);
-  transition: background var(--duration-fast) ease, box-shadow var(--duration-fast) ease;
+  /* No motion near Studio parameter rows (design refresh, Slice 32.457). */
+  transition: none;
 }
 
 .studio-control-highlight.studio-control-highlight-intense,
@@ -81,7 +80,7 @@
 .tp-rotv .tp-lblv:hover,
 .tp-rotv .tp-lblv:focus-within {
   background: var(--mid);
-  border-radius: 4px;
+  border-radius: var(--radius-0);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -135,7 +134,7 @@
 .mv-react-bolt.mv-react-bolt-active {
   color: var(--warn);
   background: var(--warn-tint);
-  border-color: var(--warn);
+  border-color: transparent;
 }
 
 .mv-react-bolt.mv-react-bolt-open {
@@ -152,7 +151,7 @@
   top: 50%;
   transform: translateY(-50%);
   height: 6px;
-  border-radius: 3px;
+  border-radius: 0;
   background: color-mix(in oklch, var(--warn) 35%, transparent);
   border: 1px solid color-mix(in oklch, var(--warn) 70%, transparent);
   pointer-events: none;
@@ -240,7 +239,7 @@
   color: var(--text);
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--radius-2);
   cursor: pointer;
   transition: background 0.12s ease, border-color 0.12s ease;
 }
@@ -478,7 +477,8 @@
 
 .mv-active-links-remove:hover {
   color: var(--bad);
-  border-color: var(--bad);
+  background: var(--bad-tint);
+  border-color: transparent;
 }
 
 @media (max-width: 599px) {

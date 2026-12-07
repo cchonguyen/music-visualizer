@@ -9,6 +9,11 @@ This file is the app's own. Sync never touches it. Each line below is a departur
 - **Fonts:** system fonts only, no Newsreader or JetBrains Mono. Reason: a real-time visualizer should start fast and has no long reading text.
 
 ## Departures from kit defaults
+- **Colour identity kept (design refresh 2026-12-07, Slice 32.457):** the app keeps its azure accent through the kit's legacy `data-accent="azure"` alias instead of moving to a playbook family. Reason: Charlie asked the refresh to change structure, corners, fills and motion, not the palette.
+- **Chrome is solid and square:** the control bar, HUD panels, toasts, onboarding card and tooltip are solid `surface-raised` blocks with `shadow-raise`. No `backdrop-filter` glass anywhere. Panels and toasts use `radius-0`, controls `radius-2`; only slider thumbs stay round.
+- **Selected and active states are soft solid:** a tint fill plus a 3 px inset edge bar, never a coloured outline with same-colour text. `floor-check.mjs --neon src` passes.
+- **Section labels are mono kickers** (`.panel-title`, `.exp-title`): `--font-mono` falls back to the system monospace, so the system-fonts rule still holds.
+- **Motion:** panels and toasts enter in `--duration-enter` with `--ease-settle`. Control bar segments keep the kit's quick press but drop its hover lift and glow, since they sit inside one bar. Studio parameter rows have no transitions at all.
 - **theme-lock: dark.** The visuals are drawn on black. `data-theme="dark"` is set on `<html>` in `index.html` and `popout.html`, and the app has no light theme and no theme picker.
 - **Canvas and overlays:** the WebGL canvas, the start screen scrim and the HUD panels sit on pure black or translucent black, not on `--bg`. Reason: the visual must not be tinted.
 - **Tweakpane (Preset Studio parameter controls):** stays on its own look. Reason: it is a third-party control set and restyling it is out of scope.
