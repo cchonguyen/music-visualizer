@@ -40,16 +40,9 @@
   font-size: var(--ui-text-size);
   line-height: var(--ui-text-lh);
 }
-/* Action tiles keep their 44 px height, so long names wrap instead of clipping at the larger size. */
-.studio .studio-tiles .tp-btnv_t,
-.studio .studio-tiles .tp-btnv_b {
-  white-space: normal;
-  text-overflow: clip;
-  line-height: 1.1;
-}
 @media (min-width: 600px) {
-  /* Rows are 24 px tall so 12.8 px text fits (phones keep 44 px). */
-  .studio { --tp-container-unit-size: 24px; }
+  /* Compact desktop Studio rows (22 px unit, 3 px spacing; phones keep 44 px). */
+  .studio { --tp-container-unit-size: 22px; --tp-container-unit-spacing: 3px; }
   .studio .tp-sldv_k::after {
     width: var(--slider-thumb-d);
     height: var(--slider-thumb-d);
@@ -180,4 +173,29 @@
 .studio-admin-action-btn .ui-icon {
   flex-shrink: 0;
   vertical-align: middle;
+}
+
+/* Slice 33.2: Crisp 16px/15px inline Lucide SVG icons in compact Studio toolbars and zero transitions on Studio rows. */
+.studio .studio-head-btn .ui-icon,
+.studio .studio-icon-btn .ui-icon,
+.studio .studio-icon-only .ui-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.studio .studio-section-fold-actions .ui-icon {
+  width: 15px;
+  height: 15px;
+}
+
+.studio .studio-icon-only .tp-btnv_b {
+  gap: 0;
+}
+
+.studio .tp-lblv,
+.studio .tp-fldv,
+.studio .tp-btnv_b,
+.studio .studio-head-btn,
+.studio .studio-section-nav .ui-segmented__opt {
+  transition: none;
 }
