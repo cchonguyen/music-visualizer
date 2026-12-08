@@ -6144,4 +6144,109 @@ describe('Stage 33 Slice 33.1: Compact Studio Consolidation, Quick-Switch Sectio
       vi.useRealTimers();
     }
   });
+
+  it('Slice 33.5: renders framed preset preview badges, .studio-layer-card with inline header/add rows, 2-col toggle grids, collapsed Layer options, and card framing across all tabs', async () => {
+    const fsModule = 'node:fs';
+    const { readFileSync } = await import(/* @vite-ignore */ fsModule);
+    const styleCss: string = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+    const appCss: string = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
+
+    const { container, studio, getPane } = setupConsolidatedStudio();
+    studio.bind('user-33');
+    const pane = getPane();
+
+    // 1. Framed preset preview with category & layer-count corner badges
+    const previewFrame = container.querySelector('.studio-preset-preview-frame');
+    expect(previewFrame).not.toBeNull();
+    expect(previewFrame!.querySelector('.studio-preset-thumb')).not.toBeNull();
+    expect(previewFrame!.querySelector('.studio-preset-badge')?.textContent).toBe('Live Sets');
+    expect(previewFrame!.querySelector('.studio-preset-meta')?.textContent).toBe('2 layers');
+
+    // Built-in preset shows subfolder badge & singular '1 layer' when 1 layer
+    studio.bind('crown');
+    const crownFrame = container.querySelector('.studio-preset-preview-frame')!;
+    expect(crownFrame.querySelector('.studio-preset-badge')?.textContent).toBeTruthy();
+    expect(crownFrame.querySelector('.studio-preset-meta')?.textContent).toMatch(/^\d+ layers?$/);
+
+    // Rebind user-33 for Layer card assertions
+    studio.bind('user-33');
+    const activePane = getPane();
+
+    // 2. Bordered .studio-layer-card on Layers tab
+    const layerCard = container.querySelector('.studio-layer-card');
+    expect(layerCard).not.toBeNull();
+    expect(layerCard!.classList.contains('studio-card')).toBe(true);
+    expect(layerCard!.getAttribute('data-studio-section')).toBe('layers');
+
+    // 3. Inline Row 1: [Layer dropdown] [Duplicate] [Up] [Down] [Delete]
+    const headerRow = layerCard!.querySelector('.studio-layer-header-row');
+    expect(headerRow).not.toBeNull();
+    expect(headerRow!.classList.contains('studio-inline-action-row')).toBe(true);
+    const layerSelectBinding = activePane.bindings.find((b: any) => b.options?.label === 'Layer')!;
+    const dupBtn = activePane.buttons.find((b: any) => b.title === 'Duplicate layer')!;
+    const upBtn = activePane.buttons.find((b: any) => b.title === 'Move layer up')!;
+    const downBtn = activePane.buttons.find((b: any) => b.title === 'Move layer down')!;
+    const removeBtn = activePane.buttons.find((b: any) => b.title === 'Remove layer')!;
+    expect(headerRow!.children).toEqual([
+      layerSelectBinding.element,
+      dupBtn.element,
+      upBtn.element,
+      downBtn.element,
+      removeBtn.element,
+    ]);
+    expect(layerSelectBinding.element.querySelector('select')?.getAttribute('aria-label')).toBe('Selected layer');
+
+    // 4. Two 2-column .studio-toggle-grid rows + collapsed Layer options disclosure
+    const toggleGrids = layerCard!.querySelectorAll('.studio-toggle-grid');
+    expect(toggleGrids).toHaveLength(2);
+    const layerOnBinding = activePane.bindings.find((b: any) => b.options?.label === 'Layer on')!;
+    const trailsBinding = activePane.bindings.find((b: any) => b.options?.label === 'Trails')!;
+    const soloBinding = activePane.bindings.find((b: any) => b.options?.label === 'Solo (preview only)')!;
+    const muteBinding = activePane.bindings.find((b: any) => b.options?.label === 'Mute (preview only)')!;
+    expect(toggleGrids[0]!.children).toEqual([layerOnBinding.element, trailsBinding.element]);
+    expect(toggleGrids[1]!.children).toEqual([soloBinding.element, muteBinding.element]);
+    expect(soloBinding.element.querySelector('.tp-lblv_l')?.textContent).toBe('Solo');
+    expect(muteBinding.element.querySelector('.tp-lblv_l')?.textContent).toBe('Mute');
+    expect(soloBinding.element.querySelector('input')?.getAttribute('aria-label')).toBe('Solo (preview only)');
+    expect(muteBinding.element.querySelector('input')?.getAttribute('aria-label')).toBe('Mute (preview only)');
+
+    const moreDetails = layerCard!.querySelector('.studio-layer-more');
+    expect(moreDetails).not.toBeNull();
+    expect(moreDetails!.getAttribute('open')).toBeNull();
+    const lockBinding = activePane.bindings.find((b: any) => b.options?.label === 'Keep when randomizing')!;
+    const seedBinding = activePane.bindings.find((b: any) => b.options?.label === 'Layer seed (0 = new each time)')!;
+    expect(moreDetails!.contains(lockBinding.element)).toBe(true);
+    expect(moreDetails!.contains(seedBinding.element)).toBe(true);
+
+    // 5. Bottom row: [Add layer dropdown] [+] [Randomize]
+    const addRow = layerCard!.querySelector('.studio-add-layer-row');
+    expect(addRow).not.toBeNull();
+    expect(addRow!.classList.contains('studio-inline-action-row')).toBe(true);
+    const addTypeBinding = activePane.bindings.find((b: any) => b.options?.label === 'Add layer')!;
+    const addLayerBtn = activePane.buttons.find((b: any) => b.title === 'Add this layer')!;
+    const varyLayerBtn = activePane.buttons.find((b: any) => b.title === 'Randomize this layer')!;
+    expect(addRow!.children).toEqual([addTypeBinding.element, addLayerBtn.element, varyLayerBtn.element]);
+    expect(addTypeBinding.element.querySelector('select')?.getAttribute('aria-label')).toBe('Add layer type');
+
+    // 7. Cohesive .studio-card containers on Look, React, and Preset tabs
+    expect(container.querySelector('.studio-warp-card')?.getAttribute('data-studio-section')).toBe('look');
+    expect(container.querySelector('.studio-vary-card')?.getAttribute('data-studio-section')).toBe('look');
+    expect(container.querySelectorAll('.studio-react-card')).toHaveLength(2);
+    expect(container.querySelector('.studio-preset-details-card')?.getAttribute('data-studio-section')).toBe('preset');
+    expect(container.querySelector('.studio-preset-actions-card')?.getAttribute('data-studio-section')).toBe('preset');
+    expect(container.querySelector('.studio-preset-diag-card')?.getAttribute('data-studio-section')).toBe('preset');
+
+    // CSS rules for framed cards, folder borders, hidden inline row labels, toggle grid, and modified-dot alignment
+    expect(styleCss).toMatch(/\.studio-preset-anchor\s*\{[^}]*padding:\s*10px\s+10px\s+8px;[^}]*border-bottom:\s*1px\s+solid\s+var\(--line\)/);
+    expect(styleCss).toMatch(/\.studio-preset-preview-frame\s*\{[^}]*position:\s*relative;[^}]*border:\s*1px\s+solid\s+var\(--line\);[^}]*overflow:\s*hidden/);
+    expect(styleCss).toMatch(/\.studio\s+\.tp-rotv_c\s*\{[^}]*padding:\s*10px;[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*gap:\s*8px/);
+    expect(styleCss).toMatch(/\.studio\s+\.studio-card\s*\{[^}]*border:\s*1px\s+solid\s+var\(--line\);[^}]*padding:\s*8px/);
+    expect(styleCss).toMatch(/\.studio\s+\.tp-rotv_c\s*>\s*\.tp-fldv\s*\{[^}]*border:\s*1px\s+solid\s+var\(--line\)/);
+    expect(styleCss).toMatch(/\.studio\s+\.tp-rotv_c\s*>\s*\.tp-fldv\.tp-fldv-expanded\s*>\s*\.tp-fldv_c\s*\{[^}]*border-top:\s*1px\s+solid\s+var\(--line\)/);
+    expect(styleCss).toMatch(/\.studio-layer-header-row\s*>\s*\.tp-lblv:first-child\s*>\s*\.tp-lblv_l[\s\S]*display:\s*none/);
+    expect(styleCss).toMatch(/\.studio\s+\.studio-toggle-grid\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*1fr\s+1fr/);
+    expect(styleCss).toMatch(/\.studio\s+\.studio-changed\s+\.tp-lblv_l::before\s*\{[^}]*position:\s*absolute;/);
+    expect(appCss).toMatch(/\.studio\s+\.tp-lblv_l\s*\{[^}]*justify-content:\s*flex-start;[^}]*padding-left:\s*10px;/);
+    expect(pane).toBeDefined();
+  });
 });

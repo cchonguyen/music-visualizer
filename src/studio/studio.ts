@@ -401,6 +401,45 @@ export class Studio {
     this.sectionElements[section].push({ el, isVisible });
   }
 
+  private setShortCheckboxLabel(binding: any, shortLabel: string, fullLabel: string): void {
+    const el = binding?.element as HTMLElement | undefined;
+    if (!el) return;
+    const labelEl = el.querySelector?.('.tp-lblv_l') as HTMLElement | null;
+    if (labelEl) {
+      labelEl.textContent = shortLabel;
+      labelEl.setAttribute?.('title', fullLabel);
+    }
+    const inputEl = (el.querySelector?.('input[type="checkbox"]') ?? el.querySelector?.('input')) as HTMLElement | null;
+    inputEl?.setAttribute?.('aria-label', fullLabel);
+  }
+
+  private wrapInCard(
+    doc: Document | null,
+    section: StudioSection,
+    cardClass: string,
+    elements: Array<HTMLElement | null | undefined>,
+  ): HTMLElement | null {
+    if (!doc) return null;
+    const valid = elements.filter((el): el is HTMLElement => Boolean(el));
+    if (valid.length === 0) return null;
+    const card = doc.createElement('div');
+    card.className = `studio-card ${cardClass}`.trim();
+    const first = valid[0]!;
+    if (typeof (first as any).before === 'function') {
+      (first as any).before(card);
+    } else if (first.parentElement && typeof first.parentElement.insertBefore === 'function') {
+      first.parentElement.insertBefore(card, first);
+    } else {
+      this.body.append(card);
+    }
+    for (const el of valid) {
+      (el as any)?.remove?.();
+      card.append(el);
+    }
+    this.tagSection(section, card);
+    return card;
+  }
+
   private applyActiveSection(): void {
     for (const [secId, btn] of this.sectionTabs) {
       const isActive = secId === this.activeSection;
@@ -980,16 +1019,51 @@ export class Studio {
     if (doc && presetBinding?.element) {
       anchorEl = doc.createElement('div');
       anchorEl.className = 'studio-preset-anchor';
-      if (typeof (presetBinding.element as any).before === 'function') {
+      const paneEl = (pane as any).element as HTMLElement | undefined;
+      if (paneEl && paneEl.parentElement === this.body && typeof (paneEl as any).before === 'function') {
+        (paneEl as any).before(anchorEl);
+      } else if (typeof (presetBinding.element as any).before === 'function') {
         (presetBinding.element as any).before(anchorEl);
       } else if (typeof presetBinding.element.parentElement?.insertBefore === 'function') {
         presetBinding.element.parentElement.insertBefore(anchorEl, presetBinding.element);
       } else {
         this.body.append(anchorEl);
       }
+
+      const previewFrame = doc.createElement('div');
+      previewFrame.className = 'studio-preset-preview-frame';
       const thumb = buildStudioPresetThumb(doc, id, entry.preset.name);
+
+      let categoryLabel = 'Custom';
+      if (entry.builtin) {
+        const sub = (typeof session.getSystemPresetSubfolder === 'function'
+          ? session.getSystemPresetSubfolder(id)
+          : entry.subfolder) ?? getSystemSubfolder(id) ?? 'classics';
+        categoryLabel = SYSTEM_SUBFOLDER_LABELS[sub] ?? 'Built-in';
+      } else {
+        const folderId = typeof session.getPresetFolder === 'function' ? session.getPresetFolder(id) : entry.folderId;
+        if (folderId) {
+          const userFolders = typeof session.getFolders === 'function' ? session.getFolders() : [];
+          const found = userFolders.find((f) => f.id === folderId);
+          categoryLabel = found?.name ?? 'Custom';
+        }
+      }
+
+      const layerCount = preset.layers.length;
+      const metaLabel = `${layerCount} ${layerCount === 1 ? 'layer' : 'layers'}`;
+      const overlay = doc.createElement('div');
+      overlay.className = 'studio-preset-preview-overlay';
+      const badgeEl = doc.createElement('span');
+      badgeEl.className = 'studio-preset-badge';
+      badgeEl.textContent = categoryLabel;
+      const metaEl = doc.createElement('span');
+      metaEl.className = 'studio-preset-meta';
+      metaEl.textContent = metaLabel;
+      overlay.append(badgeEl, metaEl);
+
+      previewFrame.append(thumb, overlay);
       (presetBinding.element as any).remove?.();
-      anchorEl.append(thumb, presetBinding.element);
+      anchorEl.append(previewFrame, presetBinding.element);
     }
 
     // Sticky Quick-Switch Section Bar + Pinned Expand/Collapse All
@@ -1118,39 +1192,49 @@ export class Studio {
 
     // --- Section 1: Layers ----------------------------------------------------------
     this.selected = preset.layers.length === 0 ? 0 : Math.min(this.selected, preset.layers.length - 1);
+    let layerSelectBinding: any = null;
+    let layerOnBinding: any = null;
+    let lockBinding: any = null;
+    let seedBinding: any = null;
+    let layerCtrls: { opacityBinding: any; blendBinding: any; trailsBinding: any } | null = null;
+    let soloBinding: any = null;
+    let muteBinding: any = null;
+    let varyLayerBtn: ButtonApi | null = null;
+    let dupLayerBtn: ButtonApi | null = null;
+    let moveUpBtn: ButtonApi | null = null;
+    let moveDownBtn: ButtonApi | null = null;
+    let removeLayerBtn: ButtonApi | null = null;
+
     if (preset.layers.length > 0) {
       const layerOptions = Object.fromEntries(preset.layers.map((l, i) => [formatLayerLabel(l, i), i]));
       const sel = { selected: this.selected };
-      const layerSelectBinding = pane.addBinding(sel, 'selected', { label: 'Layer', options: layerOptions });
-      layerSelectBinding.on('change', (ev) => {
+      layerSelectBinding = pane.addBinding(sel, 'selected', { label: 'Layer', options: layerOptions });
+      layerSelectBinding.on('change', (ev: { value: unknown }) => {
         this.selected = Number(ev.value);
         this.bind(id);
       });
+      layerSelectBinding?.element?.querySelector?.('select')?.setAttribute?.('aria-label', 'Selected layer');
       this.attachHelp(layerSelectBinding, 'Layer', 'Select which layer in the stack to inspect, reorder, or modify.');
-      this.tagSection('layers', layerSelectBinding);
 
       const layer = preset.layers[this.selected]!;
-      const layerOnBinding = pane.addBinding(layer as unknown as Record<string, unknown>, 'enabled', { label: 'Layer on' });
+      layerOnBinding = pane.addBinding(layer as unknown as Record<string, unknown>, 'enabled', { label: 'Layer on' });
       layerOnBinding.on('change', () => this.structure());
       this.attachHelp(layerOnBinding, 'Layer on', 'Enable or disable the selected layer in the rendered scene.');
-      this.tagSection('layers', layerOnBinding);
 
       const lock = { locked: this.locked.has(this.selected) };
-      const lockBinding = pane.addBinding(lock, 'locked', { label: 'Keep when randomizing' });
-      lockBinding.on('change', (ev) => {
+      lockBinding = pane.addBinding(lock, 'locked', { label: 'Keep when randomizing' });
+      lockBinding.on('change', (ev: { value: unknown }) => {
         if (ev.value) this.locked.add(this.selected);
         else this.locked.delete(this.selected);
       });
       this.attachHelp(lockBinding, 'Keep when randomizing', 'Lock this layer so Randomize and Mutate leave its settings untouched.');
-      this.tagSection('layers', lockBinding);
 
       const seedBox = { seed: this.layerSeed };
-      const seedBinding = pane.addBinding(seedBox, 'seed', { label: 'Layer seed (0 = new each time)', min: 0, max: MAX_LAYER_SEED, step: 1 });
-      seedBinding.on('change', (ev) => {
+      seedBinding = pane.addBinding(seedBox, 'seed', { label: 'Layer seed (0 = new each time)', min: 0, max: MAX_LAYER_SEED, step: 1 });
+      seedBinding.on('change', (ev: { value: unknown }) => {
         this.layerSeed = Math.max(0, Math.min(MAX_LAYER_SEED, Math.round(Number(ev.value) || 0)));
       });
       this.attachHelp(seedBinding, 'Layer seed', 'Seed for "Randomize this layer" (0 picks a fresh random seed every click; non-zero repeats the exact result).');
-      this.tagSection('layers', seedBinding);
 
       const monitor = typeof session.monitorOf === 'function' ? session.monitorOf(id) : undefined;
       const liveIdx = isLayerRendered(layer, this.selected, monitor)
@@ -1169,7 +1253,7 @@ export class Studio {
               },
             })
           : layer;
-      const layerCtrls = buildLayerControls(
+      layerCtrls = buildLayerControls(
         pane,
         layerTarget,
         preset,
@@ -1189,33 +1273,30 @@ export class Studio {
           },
         },
       );
-      this.tagSection('layers', layerCtrls.opacityBinding);
-      this.tagSection('layers', layerCtrls.blendBinding);
-      this.tagSection('layers', layerCtrls.trailsBinding);
 
       const mon = { solo: session.isSolo(id, this.selected), mute: session.isMuted(id, this.selected) };
-      const soloBinding = pane.addBinding(mon, 'solo', { label: 'Solo (preview only)' });
-      soloBinding.on('change', (ev) => {
+      soloBinding = pane.addBinding(mon, 'solo', { label: 'Solo (preview only)' });
+      soloBinding.on('change', (ev: { value: unknown }) => {
         session.setSolo(id, this.selected, Boolean(ev.value));
         this.bind(id);
       });
+      this.setShortCheckboxLabel(soloBinding, 'Solo', 'Solo (preview only)');
       this.attachHelp(soloBinding, 'Solo (preview only)', 'Temporarily isolate this layer in the preview without changing the saved preset.');
-      this.tagSection('layers', soloBinding);
 
-      const muteBinding = pane.addBinding(mon, 'mute', { label: 'Mute (preview only)' });
-      muteBinding.on('change', (ev) => {
+      muteBinding = pane.addBinding(mon, 'mute', { label: 'Mute (preview only)' });
+      muteBinding.on('change', (ev: { value: unknown }) => {
         session.setMute(id, this.selected, Boolean(ev.value));
         this.bind(id);
       });
+      this.setShortCheckboxLabel(muteBinding, 'Mute', 'Mute (preview only)');
       this.attachHelp(muteBinding, 'Mute (preview only)', 'Temporarily hide this layer in the preview without disabling it in the saved preset.');
-      this.tagSection('layers', muteBinding);
 
-      const varyLayerBtn = pane.addButton({ title: 'Randomize this layer' });
+      varyLayerBtn = pane.addButton({ title: 'Randomize this layer' });
       varyLayerBtn.on('click', () => this.varyLayer());
       attachIconOnlyButton(varyLayerBtn, 'shuffle', 'Randomize this layer', 'Randomize only the selected layer using Layer seed');
       this.attachHelp(varyLayerBtn, 'Randomize this layer', 'Randomize only the currently selected layer using the Layer seed above.');
 
-      const dupLayerBtn = pane.addButton({ title: 'Duplicate layer' });
+      dupLayerBtn = pane.addButton({ title: 'Duplicate layer' });
       dupLayerBtn.on('click', () => {
         this.selected = session.duplicateLayer(id, this.selected);
         this.locked.clear();
@@ -1224,17 +1305,17 @@ export class Studio {
       attachIconOnlyButton(dupLayerBtn, 'copy', 'Duplicate layer', 'Insert a copy of the selected layer immediately after it');
       this.attachHelp(dupLayerBtn, 'Duplicate layer', 'Insert a copy of the selected layer immediately after it.');
 
-      const moveUpBtn = pane.addButton({ title: 'Move layer up' });
+      moveUpBtn = pane.addButton({ title: 'Move layer up' });
       moveUpBtn.on('click', () => this.move(-1));
       attachIconOnlyButton(moveUpBtn, 'arrow-up', 'Move layer up', 'Move the selected layer earlier in render order');
       this.attachHelp(moveUpBtn, 'Move layer up', 'Move the selected layer earlier in the render order.');
 
-      const moveDownBtn = pane.addButton({ title: 'Move layer down' });
+      moveDownBtn = pane.addButton({ title: 'Move layer down' });
       moveDownBtn.on('click', () => this.move(1));
       attachIconOnlyButton(moveDownBtn, 'arrow-down', 'Move layer down', 'Move the selected layer later in render order');
       this.attachHelp(moveDownBtn, 'Move layer down', 'Move the selected layer later in the render order.');
 
-      const removeLayerBtn = pane.addButton({ title: 'Remove layer' });
+      removeLayerBtn = pane.addButton({ title: 'Remove layer' });
       removeLayerBtn.on('click', () => {
         preset.layers.splice(this.selected, 1);
         session.shiftMonitorAfterRemove(id, this.selected);
@@ -1242,22 +1323,6 @@ export class Studio {
       });
       attachIconOnlyButton(removeLayerBtn, 'trash-2', 'Remove layer', 'Delete the selected layer from this preset');
       this.attachHelp(removeLayerBtn, 'Remove layer', 'Delete the selected layer from this preset.');
-
-      const layerActionButtons = [varyLayerBtn, dupLayerBtn, moveUpBtn, moveDownBtn, removeLayerBtn];
-      if (doc) {
-        const layerActionsBar = doc.createElement('div');
-        layerActionsBar.className = 'studio-icon-toolbar studio-layer-actions';
-        if (varyLayerBtn.element && typeof (varyLayerBtn.element as any).before === 'function') {
-          (varyLayerBtn.element as any).before(layerActionsBar);
-        }
-        for (const btn of layerActionButtons) {
-          (btn.element as any)?.remove?.();
-        }
-        layerActionsBar.append(...layerActionButtons.map((b) => b.element));
-        this.tagSection('layers', layerActionsBar);
-      } else {
-        for (const btn of layerActionButtons) this.tagSection('layers', btn);
-      }
     }
 
     const typeHolder = { type: this.addType };
@@ -1266,6 +1331,7 @@ export class Studio {
     addLayerTypeBinding.on('change', (ev) => {
       this.addType = String(ev.value);
     });
+    addLayerTypeBinding?.element?.querySelector?.('select')?.setAttribute?.('aria-label', 'Add layer type');
     this.attachHelp(addLayerTypeBinding, 'Add layer', 'Choose the layer type to append when clicking "Add this layer".');
     const addLayerBtn = pane.addButton({ title: 'Add this layer' });
     addLayerBtn.on('click', () => {
@@ -1276,17 +1342,89 @@ export class Studio {
     attachIconOnlyButton(addLayerBtn, 'plus', 'Add this layer', 'Append a new layer of the chosen type to the stack');
     this.attachHelp(addLayerBtn, 'Add this layer', 'Append a new layer of the chosen type to the end of the stack.');
 
-    if (doc && addLayerTypeBinding?.element) {
+    if (doc) {
+      const layerCard = doc.createElement('div');
+      layerCard.className = 'studio-card studio-layer-card';
+      const anchorTarget = layerSelectBinding?.element ?? addLayerTypeBinding?.element;
+      if (anchorTarget && typeof anchorTarget.before === 'function') {
+        anchorTarget.before(layerCard);
+      } else {
+        this.body.append(layerCard);
+      }
+
+      if (preset.layers.length > 0 && layerSelectBinding && dupLayerBtn && moveUpBtn && moveDownBtn && removeLayerBtn && layerOnBinding && layerCtrls && soloBinding && muteBinding && lockBinding && seedBinding) {
+        const layerHeaderRow = doc.createElement('div');
+        layerHeaderRow.className = 'studio-inline-action-row studio-layer-header-row';
+        for (const el of [layerSelectBinding.element, dupLayerBtn.element, moveUpBtn.element, moveDownBtn.element, removeLayerBtn.element]) {
+          (el as any)?.remove?.();
+        }
+        layerHeaderRow.append(layerSelectBinding.element, dupLayerBtn.element, moveUpBtn.element, moveDownBtn.element, removeLayerBtn.element);
+        this.tagSection('layers', layerSelectBinding);
+
+        const toggleGridPrimary = doc.createElement('div');
+        toggleGridPrimary.className = 'studio-toggle-grid';
+        (layerOnBinding.element as any)?.remove?.();
+        (layerCtrls.trailsBinding.element as any)?.remove?.();
+        toggleGridPrimary.append(layerOnBinding.element, layerCtrls.trailsBinding.element);
+
+        (layerCtrls.opacityBinding.element as any)?.remove?.();
+        (layerCtrls.blendBinding.element as any)?.remove?.();
+
+        const toggleGridSecondary = doc.createElement('div');
+        toggleGridSecondary.className = 'studio-toggle-grid';
+        (soloBinding.element as any)?.remove?.();
+        (muteBinding.element as any)?.remove?.();
+        toggleGridSecondary.append(soloBinding.element, muteBinding.element);
+
+        const moreDetails = doc.createElement('details');
+        moreDetails.className = 'studio-layer-more';
+        const moreSummary = doc.createElement('summary');
+        moreSummary.className = 'studio-layer-more__summary';
+        moreSummary.textContent = 'Layer options';
+        const moreBody = doc.createElement('div');
+        moreBody.className = 'studio-layer-more__body';
+        (lockBinding.element as any)?.remove?.();
+        (seedBinding.element as any)?.remove?.();
+        moreBody.append(lockBinding.element, seedBinding.element);
+        moreDetails.append(moreSummary, moreBody);
+
+        layerCard.append(
+          layerHeaderRow,
+          toggleGridPrimary,
+          layerCtrls.opacityBinding.element,
+          layerCtrls.blendBinding.element,
+          toggleGridSecondary,
+          moreDetails,
+        );
+      }
+
       const addLayerRow = doc.createElement('div');
       addLayerRow.className = 'studio-inline-action-row studio-add-layer-row';
-      if (typeof (addLayerTypeBinding.element as any).before === 'function') {
-        (addLayerTypeBinding.element as any).before(addLayerRow);
-      }
       (addLayerTypeBinding.element as any)?.remove?.();
       (addLayerBtn.element as any)?.remove?.();
-      addLayerRow.append(addLayerTypeBinding.element, addLayerBtn.element);
-      this.tagSection('layers', addLayerRow);
+      if (varyLayerBtn) {
+        (varyLayerBtn.element as any)?.remove?.();
+        addLayerRow.append(addLayerTypeBinding.element, addLayerBtn.element, varyLayerBtn.element);
+      } else {
+        addLayerRow.append(addLayerTypeBinding.element, addLayerBtn.element);
+      }
+      layerCard.append(addLayerRow);
+      this.tagSection('layers', layerCard);
     } else {
+      if (layerSelectBinding) this.tagSection('layers', layerSelectBinding);
+      if (layerOnBinding) this.tagSection('layers', layerOnBinding);
+      if (lockBinding) this.tagSection('layers', lockBinding);
+      if (seedBinding) this.tagSection('layers', seedBinding);
+      if (layerCtrls) {
+        this.tagSection('layers', layerCtrls.opacityBinding);
+        this.tagSection('layers', layerCtrls.blendBinding);
+        this.tagSection('layers', layerCtrls.trailsBinding);
+      }
+      if (soloBinding) this.tagSection('layers', soloBinding);
+      if (muteBinding) this.tagSection('layers', muteBinding);
+      for (const btn of [varyLayerBtn, dupLayerBtn, moveUpBtn, moveDownBtn, removeLayerBtn]) {
+        if (btn) this.tagSection('layers', btn);
+      }
       this.tagSection('layers', addLayerTypeBinding);
       this.tagSection('layers', addLayerBtn);
     }
@@ -1334,8 +1472,10 @@ export class Studio {
 
     this.bindWarpEditor(pane, id, preset, (applyWarp) => makeReactiveCtx(`${id}W${this.warpIndex}`, applyWarp));
 
-    const varySep = pane.addBlade({ view: 'separator' });
-    this.tagSection('look', varySep);
+    if (!doc) {
+      const varySep = pane.addBlade({ view: 'separator' });
+      this.tagSection('look', varySep);
+    }
     const randomBtn = pane.addButton({ title: 'Randomize (within safe ranges)' });
     randomBtn.on('click', () => this.vary('random'));
     this.attachHelp(randomBtn, 'Randomize', 'Randomize all unlocked layers, feedback, and post settings within safe visual ranges.');
@@ -1347,25 +1487,44 @@ export class Studio {
 
     const mashupOptions = this.mashupOptions();
     const mashupIds = Object.values(mashupOptions);
+    let lookFromBinding: any = null;
+    let mashupBtn: ButtonApi | null = null;
     if (mashupIds.length > 0) {
       if (!mashupIds.includes(this.mashupFrom)) this.mashupFrom = mashupIds[0]!;
       const holder = { from: this.mashupFrom };
-      const lookFromBinding = pane.addBinding(holder, 'from', { label: 'Look from', options: mashupOptions });
-      lookFromBinding.on('change', (ev) => {
+      lookFromBinding = pane.addBinding(holder, 'from', { label: 'Look from', options: mashupOptions });
+      lookFromBinding.on('change', (ev: { value: unknown }) => {
         this.mashupFrom = String(ev.value);
       });
       this.attachHelp(lookFromBinding, 'Look from', 'Choose another preset whose Feedback, Post, Warp, and Reactions look you want to borrow.');
       this.tagSection('look', lookFromBinding);
-      const mashupBtn = pane.addButton({ title: 'Mashup: use that look on these layers' });
+      mashupBtn = pane.addButton({ title: 'Mashup: use that look on these layers' });
       mashupBtn.on('click', () => this.mashup());
       this.attachHelp(mashupBtn, 'Mashup', 'Copy the chosen preset’s Feedback, Post, Warp, and Reactions onto your current layers.');
       this.tagSection('look', mashupBtn);
     }
 
+    if (doc) {
+      const varyActions = doc.createElement('div');
+      varyActions.className = 'studio-vary-actions';
+      if (randomBtn.element && typeof (randomBtn.element as any).before === 'function') {
+        (randomBtn.element as any).before(varyActions);
+      }
+      (randomBtn.element as any)?.remove?.();
+      (mutateBtn.element as any)?.remove?.();
+      varyActions.append(randomBtn.element, mutateBtn.element);
+      this.wrapInCard(doc, 'look', 'studio-vary-card', [
+        varyActions,
+        lookFromBinding?.element,
+        mashupBtn?.element,
+      ]);
+    }
+
     // --- Section 3: React (Active Links, Audio Links & Morphs, Reactions, Global Director) ---
     this.bindActiveLinksOverview(pane, id, preset);
-    this.bindLinkEditor(pane, id, preset);
-    this.bindMorphEditor(pane, id, preset);
+    const linkEls = this.bindLinkEditor(pane, id, preset);
+    const morphEls = this.bindMorphEditor(pane, id, preset);
+    this.wrapInCard(doc, 'react', 'studio-react-card', [...linkEls, ...morphEls]);
     this.bindReactionEditor(pane, id, preset);
 
     const dirFolder = pane.addFolder({ title: 'Global Director', expanded: false });
@@ -1394,6 +1553,9 @@ export class Studio {
     this.attachHelp(useGlobalColBinding, 'Use global color', 'When on, Global Director applies its color mood; turn off to keep this preset’s own palette.');
 
     // --- Section 4: Preset (Management, Actions, Diagnostics, Admin Access) ---------
+    let categoryBinding: any = null;
+    let readonlyHintEl: HTMLElement | null = null;
+    let subfolderBinding: any = null;
     if (entry.builtin) {
       if (!isAdmin) {
         const subfolder = (typeof session.getSystemPresetSubfolder === 'function'
@@ -1402,7 +1564,7 @@ export class Studio {
         const subfolderLabel = SYSTEM_SUBFOLDER_LABELS[subfolder] ?? 'Built-in';
         const categoryText = `System Preset (Read-Only) · ${subfolderLabel}`;
         const categoryHolder = { category: categoryText };
-        const categoryBinding = pane.addBinding(categoryHolder, 'category', {
+        categoryBinding = pane.addBinding(categoryHolder, 'category', {
           label: 'Category',
           readonly: true,
         });
@@ -1427,6 +1589,7 @@ export class Studio {
           } else {
             this.body.append(hint);
           }
+          readonlyHintEl = hint;
           this.tagSection('preset', hint);
         }
       } else {
@@ -1434,7 +1597,7 @@ export class Studio {
           ? session.getSystemPresetSubfolder(id)
           : entry.subfolder) ?? getSystemSubfolder(id) ?? 'classics';
         const subfolderHolder = { subfolder: currentSubfolder };
-        const subfolderBinding = pane.addBinding(subfolderHolder, 'subfolder', {
+        subfolderBinding = pane.addBinding(subfolderHolder, 'subfolder', {
           label: 'Subfolder',
           options: SYSTEM_SUBFOLDER_OPTIONS,
         });
@@ -1492,6 +1655,8 @@ export class Studio {
     this.tagSection('preset', nameBinding);
 
     // Folder controls for user presets (Slice 10.4)
+    let folderBinding: any = null;
+    let folderRowEl: HTMLElement | null = null;
     if (!entry.builtin) {
       const currentFolderId = (typeof session.getPresetFolder === 'function' ? session.getPresetFolder(id) : entry.folderId) ?? '';
       const folderOptions: Record<string, string> = {
@@ -1504,7 +1669,7 @@ export class Studio {
       folderOptions['+ New Folder…'] = '__new_folder__';
 
       const folderHolder = { folder: currentFolderId };
-      const folderBinding = pane.addBinding(folderHolder, 'folder', {
+      folderBinding = pane.addBinding(folderHolder, 'folder', {
         label: 'Folder',
         options: folderOptions,
       });
@@ -1573,6 +1738,7 @@ export class Studio {
         if (typeof folderRow.append === 'function') {
           folderRow.append(...folderBtnElements);
         }
+        folderRowEl = folderRow;
         this.tagSection('preset', folderRow);
       } else {
         for (const el of folderBtnElements) this.tagSection('preset', el);
@@ -1845,6 +2011,7 @@ export class Studio {
       }),
     );
 
+    let presetTileGrid: HTMLElement | null = null;
     if (doc) {
       const tileGrid = doc.createElement('div');
       tileGrid.className = 'studio-tiles';
@@ -1864,14 +2031,17 @@ export class Studio {
       ioRow.append(...ioActionEls);
 
       tileGrid.append(presetRow, ioRow);
+      presetTileGrid = tileGrid;
       this.tagSection('preset', tileGrid);
     } else {
       for (const el of [...presetActionEls, ...ioActionEls]) this.tagSection('preset', el);
     }
 
     // --- Frame time -----------------------------------------------------------------
-    const diagSep = pane.addBlade({ view: 'separator' });
-    this.tagSection('preset', diagSep);
+    if (!doc) {
+      const diagSep = pane.addBlade({ view: 'separator' });
+      this.tagSection('preset', diagSep);
+    }
     this.monitor.ms = this.opts.frameMs?.() ?? 0;
     const frameTimeBinding = pane.addBinding(this.monitor, 'ms', {
       label: `Frame time ms (60 fps ≤ ${FRAME_BUDGET_MS})`,
@@ -1883,8 +2053,10 @@ export class Studio {
     this.tagSection('preset', frameTimeBinding);
 
     // --- Administrator Mode Access (Slice 11.4) -------------------------------------
-    const adminSep = pane.addBlade({ view: 'separator' });
-    this.tagSection('preset', adminSep);
+    if (!doc) {
+      const adminSep = pane.addBlade({ view: 'separator' });
+      this.tagSection('preset', adminSep);
+    }
     const adminActionTitle = getAdminActionLabel(isAdmin);
     const adminBtn = pane.addButton({ title: adminActionTitle });
     attachButtonIcon(adminBtn, 'crown', isAdmin);
@@ -1904,16 +2076,51 @@ export class Studio {
     );
     this.tagSection('preset', adminBtn);
 
+    if (doc) {
+      this.setShortCheckboxLabel(skipBinding, 'Skip cycle', 'Skip in auto-cycle');
+      const presetTagGrid = doc.createElement('div');
+      presetTagGrid.className = 'studio-toggle-grid';
+      if (favBinding.element && typeof (favBinding.element as any).before === 'function') {
+        (favBinding.element as any).before(presetTagGrid);
+      }
+      (favBinding.element as any)?.remove?.();
+      (skipBinding.element as any)?.remove?.();
+      presetTagGrid.append(favBinding.element, skipBinding.element);
+
+      this.wrapInCard(doc, 'preset', 'studio-preset-details-card', [
+        categoryBinding?.element,
+        readonlyHintEl,
+        subfolderBinding?.element,
+        nameBinding.element,
+        folderBinding?.element,
+        folderRowEl,
+        presetTagGrid,
+        transStyleBinding.element,
+        transSecBinding.element,
+        customBlendBinding.element,
+        blendSecBinding.element,
+        displayBinding.element,
+      ]);
+      if (presetTileGrid) {
+        this.wrapInCard(doc, 'preset', 'studio-preset-actions-card', [presetTileGrid]);
+      }
+      this.wrapInCard(doc, 'preset', 'studio-preset-diag-card', [
+        frameTimeBinding.element,
+        adminBtn.element,
+      ]);
+    }
+
     this.applyActiveSection();
     this.refreshDirtyState();
     this.syncLiveOverlayLoop();
   }
 
   /** Pick one numeric setting, then add, edit or remove its audio link. */
-  private bindLinkEditor(pane: Pane, id: string, preset: Preset): void {
+  private bindLinkEditor(pane: Pane, id: string, preset: Preset): HTMLElement[] {
     const targets = linkTargets(preset);
-    if (targets.length === 0) return;
-    this.tagSection('react', pane.addBlade({ view: 'separator' }));
+    if (targets.length === 0) return [];
+    const doc = this.getDoc();
+    if (!doc) this.tagSection('react', pane.addBlade({ view: 'separator' }));
     if (!targets.some((t) => t.key === this.linkTarget)) this.linkTarget = targets[0]!.key;
     const pick = { key: this.linkTarget };
     const linkTargetBinding = pane.addBinding(pick, 'key', {
@@ -1926,6 +2133,7 @@ export class Studio {
     });
     this.attachHelp(linkTargetBinding, 'Link or morph a setting', 'Pick a number setting to drive with the music, a slow wave (LFO), or a morph between two values.');
     this.tagSection('react', linkTargetBinding);
+    const els: HTMLElement[] = [linkTargetBinding.element];
     const target = targets.find((t) => t.key === this.linkTarget)!;
     const setting = target.setting;
     const session = this.opts.session;
@@ -1938,7 +2146,8 @@ export class Studio {
       });
       this.attachHelp(addLinkBtn, 'Add audio link', 'Make the chosen setting follow the music or a slow wave (LFO).');
       this.tagSection('react', addLinkBtn);
-      return;
+      els.push(addLinkBtn.element);
+      return els;
     }
     const link = setting.link;
     const onEdit = () => {
@@ -1952,14 +2161,17 @@ export class Studio {
     sourceBinding.on('change', onEdit);
     this.attachHelp(sourceBinding, 'Source', 'What moves the setting: a frequency band, the beat, a song signal like drops, or a slow wave (LFO).');
     this.tagSection('react', sourceBinding);
+    els.push(sourceBinding.element);
     const linkAmountBinding = pane.addBinding(link as unknown as Record<string, unknown>, 'amount', { label: 'Amount (share of range)', min: -1, max: 1, step: 0.01 });
     linkAmountBinding.on('change', onEdit);
     this.attachHelp(linkAmountBinding, 'Amount (share of range)', 'How far the link pushes the setting across its range (negative values invert the modulation).');
     this.tagSection('react', linkAmountBinding);
+    els.push(linkAmountBinding.element);
     const linkSmoothBinding = pane.addBinding(link as unknown as Record<string, unknown>, 'smooth', { label: 'Smoothing', min: 0, max: 1, step: 0.01 });
     linkSmoothBinding.on('change', onEdit);
     this.attachHelp(linkSmoothBinding, 'Smoothing', 'How smoothly the setting follows the source. 0 follows instantly, 1 is very smooth.');
     this.tagSection('react', linkSmoothBinding);
+    els.push(linkSmoothBinding.element);
     if (link.source.startsWith('lfo')) {
       // LFO rate (slice: adjustable LFOs). Blank means the 0.5 Hz default.
       const rateBox = { rate: (link as unknown as { rate?: number }).rate ?? LFO_RATE_DEFAULT };
@@ -1970,6 +2182,7 @@ export class Studio {
       });
       this.attachHelp(lfoRateBinding, 'LFO rate (Hz)', 'How many times per second the slow wave goes up and down.');
       this.tagSection('react', lfoRateBinding);
+      els.push(lfoRateBinding.element);
     }
     // The runner's keys are `${presetId}${L|F}…`, so the preset id goes in front.
     this.linkMonitor.value = target.meterKey ? this.opts.linkMeter?.(`${id}${target.meterKey}`) ?? 0 : 0;
@@ -1977,6 +2190,7 @@ export class Studio {
     this.linkMonitorBinding = linkMonitorBinding;
     this.attachHelp(linkMonitorBinding, 'Source now (0–1)', 'The source level right now, from 0 to 1.');
     this.tagSection('react', linkMonitorBinding);
+    els.push(linkMonitorBinding.element);
     const removeLinkBtn = pane.addButton({ title: 'Remove audio link' });
     removeLinkBtn.on('click', () => {
       session.commit(id);
@@ -1985,6 +2199,8 @@ export class Studio {
     });
     this.attachHelp(removeLinkBtn, 'Remove audio link', 'Disconnect the audio or LFO link from this setting.');
     this.tagSection('react', removeLinkBtn);
+    els.push(removeLinkBtn.element);
+    return els;
   }
 
   /**
@@ -1999,7 +2215,8 @@ export class Studio {
   ): void {
     const session = this.opts.session;
     const live = () => session.sceneOf(id).setWarpOps(readWarpOps(preset));
-    this.tagSection('look', pane.addBlade({ view: 'separator' }));
+    const doc = this.getDoc();
+    if (!doc) this.tagSection('look', pane.addBlade({ view: 'separator' }));
     const list = preset.warp ?? [];
     if (this.warpIndex >= list.length) this.warpIndex = Math.max(0, list.length - 1);
     let warpPickBinding: any = null;
@@ -2016,9 +2233,9 @@ export class Studio {
       this.attachHelp(warpPickBinding, 'Warp operator', 'Select which warp field operator in the stack (up to 4) to edit or remove.');
       this.tagSection('look', warpPickBinding);
     }
-    const doc = this.getDoc();
     let newWarpTypeBinding: any = null;
     let addWarpBtn: ButtonApi | null = null;
+    let addWarpRowEl: HTMLElement | null = null;
     if (list.length < WARP_OP_MAX) {
       const typeBox = { type: this.warpAddType as string };
       newWarpTypeBinding = pane.addBinding(typeBox, 'type', { label: 'New warp operator', options: warpTypeOptions() });
@@ -2047,6 +2264,7 @@ export class Studio {
         (newWarpTypeBinding.element as any)?.remove?.();
         (addWarpBtn.element as any)?.remove?.();
         addWarpRow.append(newWarpTypeBinding.element, addWarpBtn.element);
+        addWarpRowEl = addWarpRow;
         this.tagSection('look', addWarpRow);
       } else {
         this.tagSection('look', newWarpTypeBinding);
@@ -2054,15 +2272,18 @@ export class Studio {
       }
     }
     const op = list[this.warpIndex];
+    let opTypeBinding: any = null;
+    let opEnabledBinding: any = null;
     let removeWarpBtn: ButtonApi | null = null;
+    let warpActionsBarEl: HTMLElement | null = null;
     if (op) {
       const onEdit = () => {
         session.commit(id);
         this.refreshDirtyState();
       };
       const typeBox = { type: op.type as string };
-      const opTypeBinding = pane.addBinding(typeBox, 'type', { label: 'Operator type', options: warpTypeOptions() });
-      opTypeBinding.on('change', (ev) => {
+      opTypeBinding = pane.addBinding(typeBox, 'type', { label: 'Operator type', options: warpTypeOptions() });
+      opTypeBinding.on('change', (ev: { value: unknown }) => {
         if (!isWarpOpType(ev.value)) return;
         op.type = ev.value;
         fillWarpParams(op);
@@ -2072,7 +2293,7 @@ export class Studio {
       });
       this.attachHelp(opTypeBinding, 'Operator type', 'Change the effect type of the currently selected warp operator.');
       this.tagSection('look', opTypeBinding);
-      const opEnabledBinding = pane.addBinding(op as unknown as Record<string, unknown>, 'enabled', { label: 'Operator on' });
+      opEnabledBinding = pane.addBinding(op as unknown as Record<string, unknown>, 'enabled', { label: 'Operator on' });
       opEnabledBinding.on('change', () => {
         live();
         onEdit();
@@ -2109,10 +2330,19 @@ export class Studio {
       }
       (removeWarpBtn.element as any)?.remove?.();
       warpActionsBar.append(removeWarpBtn.element);
+      warpActionsBarEl = warpActionsBar;
       this.tagSection('look', warpActionsBar);
     } else if (removeWarpBtn) {
       this.tagSection('look', removeWarpBtn);
     }
+
+    this.wrapInCard(doc, 'look', 'studio-warp-card', [
+      warpPickBinding?.element,
+      addWarpRowEl,
+      opTypeBinding?.element,
+      opEnabledBinding?.element,
+      warpActionsBarEl,
+    ]);
   }
 
   /**
@@ -2122,7 +2352,9 @@ export class Studio {
    */
   private bindReactionEditor(pane: Pane, id: string, preset: Preset): void {
     const session = this.opts.session;
-    this.tagSection('react', pane.addBlade({ view: 'separator' }));
+    const doc = this.getDoc();
+    if (!doc) this.tagSection('react', pane.addBlade({ view: 'separator' }));
+    const els: HTMLElement[] = [];
     const styleBox = { style: preset.reactionStyle ?? REACTION_STYLE_GLOBAL };
     const reactionStyleBinding = pane.addBinding(styleBox, 'style', {
       label: 'Reaction style',
@@ -2136,6 +2368,7 @@ export class Studio {
     });
     this.attachHelp(reactionStyleBinding, 'Reaction style', 'Override the global reaction style for this preset, or follow the global setting.');
     this.tagSection('react', reactionStyleBinding);
+    els.push(reactionStyleBinding.element);
 
     const list = preset.reactions ?? [];
     if (this.reactionIndex >= list.length) this.reactionIndex = Math.max(0, list.length - 1);
@@ -2152,6 +2385,7 @@ export class Studio {
       });
       this.attachHelp(reactionPickBinding, 'Reaction', 'Select which beat or section reaction rule to inspect, edit, or remove.');
       this.tagSection('react', reactionPickBinding);
+      els.push(reactionPickBinding.element);
     }
     if (list.length < MAX_REACTIONS) {
       const addReactionBtn = pane.addButton({ title: 'Add reaction' });
@@ -2164,9 +2398,13 @@ export class Studio {
       });
       this.attachHelp(addReactionBtn, 'Add reaction', 'Add a rule that nudges a Feedback or Post setting on a beat, a section change or a timer.');
       this.tagSection('react', addReactionBtn);
+      els.push(addReactionBtn.element);
     }
     const reaction = list[this.reactionIndex];
-    if (!reaction) return;
+    if (!reaction) {
+      this.wrapInCard(doc, 'react', 'studio-react-card', els);
+      return;
+    }
 
     const onEdit = () => {
       session.commit(id);
@@ -2184,16 +2422,19 @@ export class Studio {
     });
     this.attachHelp(whenBinding, 'When', 'Event or rhythmic cadence that fires this reaction.');
     this.tagSection('react', whenBinding);
+    els.push(whenBinding.element);
     if (reaction.trigger.type === 'everyNBeats') {
       const everyBeatsBinding = pane.addBinding(reaction.trigger as unknown as Record<string, unknown>, 'n', { label: 'Every how many beats', min: 1, max: REACTION_EVERY_BEATS_MAX, step: 1 });
       everyBeatsBinding.on('change', onEdit);
       this.attachHelp(everyBeatsBinding, 'Every how many beats', 'Number of detected beats between each reaction trigger.');
       this.tagSection('react', everyBeatsBinding);
+      els.push(everyBeatsBinding.element);
     } else if (reaction.trigger.type === 'everyNSeconds') {
       const everySecBinding = pane.addBinding(reaction.trigger as unknown as Record<string, unknown>, 'n', { label: 'Every how many seconds', min: REACTION_EVERY_SECONDS_MIN, max: REACTION_EVERY_SECONDS_MAX, step: 0.25 });
       everySecBinding.on('change', onEdit);
       this.attachHelp(everySecBinding, 'Every how many seconds', 'Interval in seconds between each periodic reaction trigger.');
       this.tagSection('react', everySecBinding);
+      els.push(everySecBinding.element);
     }
     const responseBinding = pane.addBinding(reaction as unknown as Record<string, unknown>, 'response', {
       label: 'What happens',
@@ -2202,6 +2443,7 @@ export class Studio {
     responseBinding.on('change', onEdit);
     this.attachHelp(responseBinding, 'What happens', 'How the target control responds when triggered (Kick, Step, Flip, Drift, or Pick).');
     this.tagSection('react', responseBinding);
+    els.push(responseBinding.element);
     const where = { key: reactionTargetKey(reaction.target) };
     // A control that is hidden right now (for example Warp in a mode that does not use it) stays pickable if it is already chosen.
     const options = Object.fromEntries(targets.map((t) => [t.label, t.key]));
@@ -2214,14 +2456,17 @@ export class Studio {
     });
     this.attachHelp(whichControlBinding, 'Which control', 'Feedback or Post parameter driven by this reaction.');
     this.tagSection('react', whichControlBinding);
+    els.push(whichControlBinding.element);
     const reactionAmountBinding = pane.addBinding(reaction as unknown as Record<string, unknown>, 'amount', { label: 'Amount (share of range)', min: -REACTION_AMOUNT_MAX, max: REACTION_AMOUNT_MAX, step: 0.01 });
     reactionAmountBinding.on('change', onEdit);
     this.attachHelp(reactionAmountBinding, 'Amount (share of range)', 'Strength and direction of the reaction across the target control’s range.');
     this.tagSection('react', reactionAmountBinding);
+    els.push(reactionAmountBinding.element);
     const reactionEaseBinding = pane.addBinding(reaction as unknown as Record<string, unknown>, 'ease', { label: 'Ease time (s)', min: 0, max: REACTION_EASE_MAX, step: 0.05 });
     reactionEaseBinding.on('change', onEdit);
     this.attachHelp(reactionEaseBinding, 'Ease time (s)', 'Time in seconds for the reaction impulse to settle or transition.');
     this.tagSection('react', reactionEaseBinding);
+    els.push(reactionEaseBinding.element);
     const removeReactionBtn = pane.addButton({ title: 'Remove reaction' });
     removeReactionBtn.on('click', () => {
       session.commit(id);
@@ -2231,12 +2476,14 @@ export class Studio {
     });
     this.attachHelp(removeReactionBtn, 'Remove reaction', 'Delete the selected reaction rule from this preset.');
     this.tagSection('react', removeReactionBtn);
+    els.push(removeReactionBtn.element);
+    this.wrapInCard(doc, 'react', 'studio-react-card', els);
   }
 
   /** Morph the setting picked in the link editor: it swings between its value and a second value (slice E-c). */
-  private bindMorphEditor(pane: Pane, id: string, preset: Preset): void {
+  private bindMorphEditor(pane: Pane, id: string, preset: Preset): HTMLElement[] {
     const target = linkTargets(preset).find((t) => t.key === this.linkTarget);
-    if (!target || (target.spec.type !== 'float' && target.spec.type !== 'int')) return;
+    if (!target || (target.spec.type !== 'float' && target.spec.type !== 'int')) return [];
     const { spec, setting } = target;
     const session = this.opts.session;
     const onEdit = () => {
@@ -2252,7 +2499,7 @@ export class Studio {
       });
       this.attachHelp(addMorphBtn, 'Add morph', 'Swing the chosen setting back and forth between its value and a second value.');
       this.tagSection('react', addMorphBtn);
-      return;
+      return [addMorphBtn.element];
     }
     const morph = setting.morph;
     const morphToBinding = pane.addBinding(morph as unknown as Record<string, unknown>, 'to', {
@@ -2281,6 +2528,7 @@ export class Studio {
     });
     this.attachHelp(removeMorphBtn, 'Remove morph', 'Stop morphing this setting and keep its base value.');
     this.tagSection('react', removeMorphBtn);
+    return [morphToBinding.element, morphRateBinding.element, removeMorphBtn.element];
   }
 
   private bindActiveLinksOverview(pane: Pane, id: string, preset: Preset): void {

@@ -210,3 +210,10 @@
 .studio .studio-section-nav .ui-segmented__opt {
   transition: none;
 }
+
+/* Slice 33.5: Keep all parameter labels left-aligned in one vertical column regardless of modified dot or ⚡ bolt. */
+.studio .tp-lblv_l {
+  position: relative;
+  justify-content: flex-start;
+  padding-left: 10px;
+}
