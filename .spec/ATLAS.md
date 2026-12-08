@@ -1,17 +1,11 @@
 # ATLAS.md — Context Atlas Registry (Sector 000)
 - `000` `CLAUDE.md` — Claude Code entry shim & project commands
-- `010` `AGENTS.md` — Universal Falcon Protocol card catalog
 - `020` `README.md` — Public project overview, features, shortcuts and setup
-## Sector 100 — Work Dispatch & State
 - `110` `.spec/PROGRESS.md` — Active stage slice checklist & target files
 - `120` `.spec/HISTORY.md` — Completed stages & archived slice history
-- `130` `.spec/BLACK_BOX.md` — Circuit-breaker crash reports (on-demand)
 - `140` `.spec/SESSION_HANDOFF.md` — Cross-session handoff summary
 - `150` `.spec/SCOUT.md` — Scope & contract scout metadata
-## Sector 200–300 — Boundaries & Contracts
 - `230` `.spec/EXTERNAL_AGENT_RULES.md` — External agent guardrail rules
-- `305` `.harness/config/thresholds.json` — Line budgets & fast-path thresholds
-## Sector 400 — System Spec & Architecture
 - `400` `.spec/SYSTEM_SPEC.md` — Core architecture, pipelines, and contracts
 - `410` `.spec/DECISIONS.md` — Architectural Decision Records (ADRs)
 - `420` `.spec/OVERVIEW.md` — Project overview and feature catalog
@@ -52,3 +46,4 @@
 - `510` `docs/README.md` — Index of the `docs/` folder and which files are historical
 - `520` `.spec/specs/stage-31-streamlining.md` — Stage 31 Streamlining and Consolidation spec
 - `530` `.spec/specs/stage-32-upgrades.md` — Stage 32 Auto-Cycle Upgrades spec
+- `540` `.spec/specs/stage-33-studio-consolidation.md` — Stage 33 Compact Studio Consolidation & Quick-Switch Effect Sections spec
