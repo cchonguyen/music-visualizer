@@ -17,7 +17,29 @@ export const EXIT_ADMIN_LABEL = 'Exit Admin Mode';
 export const DELETE_ARMED_LABEL = 'Tap again to delete';
 export const DELETE_LABEL = 'Delete';
 
-export type StudioIconName = 'crown' | 'alert-triangle';
+export type StudioIconName =
+  | 'crown'
+  | 'alert-triangle'
+  | 'external-link'
+  | 'x'
+  | 'chevrons-down'
+  | 'chevrons-up'
+  | 'copy'
+  | 'arrow-up'
+  | 'arrow-down'
+  | 'trash-2'
+  | 'plus'
+  | 'shuffle'
+  | 'save'
+  | 'file-plus'
+  | 'undo-2'
+  | 'redo-2'
+  | 'folder-plus'
+  | 'pencil'
+  | 'download'
+  | 'upload'
+  | 'folder-down'
+  | 'folder-up';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -30,6 +52,101 @@ const STUDIO_ICON_PATHS: Record<StudioIconName, readonly string[]> = {
     'm21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3',
     'M12 9v4',
     'M12 17h.01',
+  ],
+  'external-link': [
+    'M15 3h6v6',
+    'M10 14 21 3',
+    'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6',
+  ],
+  x: [
+    'M18 6 6 18',
+    'm6 6 12 12',
+  ],
+  'chevrons-down': [
+    'm7 6 5 5 5-5',
+    'm7 13 5 5 5-5',
+  ],
+  'chevrons-up': [
+    'm17 11-5-5-5 5',
+    'm17 18-5-5-5 5',
+  ],
+  copy: [
+    'M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2z',
+    'M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2',
+  ],
+  'arrow-up': [
+    'm5 12 7-7 7 7',
+    'M12 19V5',
+  ],
+  'arrow-down': [
+    'M12 5v14',
+    'm19 12-7 7-7-7',
+  ],
+  'trash-2': [
+    'M3 6h18',
+    'M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6',
+    'M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2',
+    'M10 11v6',
+    'M14 11v6',
+  ],
+  plus: [
+    'M5 12h14',
+    'M12 5v14',
+  ],
+  shuffle: [
+    'M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22',
+    'm18 2 4 4-4 4',
+    'M2 6h1.9c1.5 0 2.9.9 3.6 2.2',
+    'M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8',
+    'm18 14 4 4-4 4',
+  ],
+  save: [
+    'M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z',
+    'M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7',
+    'M7 3v4a1 1 0 0 0 1 1h7',
+  ],
+  'file-plus': [
+    'M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z',
+    'M14 2v4a2 2 0 0 0 2 2h4',
+    'M9 15h6',
+    'M12 12v6',
+  ],
+  'undo-2': [
+    'M9 14 4 9l5-5',
+    'M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11',
+  ],
+  'redo-2': [
+    'm15 14 5-5-5-5',
+    'M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13',
+  ],
+  'folder-plus': [
+    'M12 10v6',
+    'M9 13h6',
+    'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z',
+  ],
+  pencil: [
+    'M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z',
+    'm15 5 4 4',
+  ],
+  download: [
+    'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4',
+    'M7 10l5 5 5-5',
+    'M12 15V3',
+  ],
+  upload: [
+    'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4',
+    'M17 8l-5-5-5 5',
+    'M12 3v12',
+  ],
+  'folder-down': [
+    'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z',
+    'M12 10v6',
+    'm15 13-3 3-3-3',
+  ],
+  'folder-up': [
+    'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z',
+    'M12 10v6',
+    'm9 13 3-3 3 3',
   ],
 };
 
@@ -55,6 +172,13 @@ export function createStudioIconSvg(doc: Document, name: StudioIconName): SVGSVG
   svg.setAttribute('class', 'ui-icon');
   svg.setAttribute('data-icon', name);
   svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '16');
+  svg.setAttribute('height', '16');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.75');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
   svg.setAttribute('aria-hidden', 'true');
 
   for (const d of STUDIO_ICON_PATHS[name]) {
@@ -116,6 +240,33 @@ export function attachButtonIcon(elementOrButton: unknown, name: StudioIconName,
   }
 }
 
+/**
+ * Turn a Tweakpane button (`.tp-btnv`) or native `<button>` into a compact icon-only button
+ * while preserving Tweakpane's `btn.title`, `aria-label`, and `title` tooltip.
+ */
+export function attachIconOnlyButton(
+  elementOrButton: unknown,
+  iconName: StudioIconName,
+  ariaLabel: string,
+  tooltip?: string,
+): void {
+  if (!elementOrButton || typeof elementOrButton !== 'object') return;
+  const obj = elementOrButton as { element?: unknown };
+  const el = (obj.element ?? elementOrButton) as HTMLElement | null;
+  if (!el || typeof el !== 'object') return;
+
+  attachButtonIcon(elementOrButton, iconName, true);
+
+  const btnEl = (typeof el.querySelector === 'function' ? el.querySelector<HTMLElement>('.tp-btnv_b') : null) ?? el;
+  el.classList?.add?.('studio-icon-only');
+  btnEl.classList?.add?.('studio-icon-btn');
+
+  const resolvedTitle = tooltip ?? ariaLabel;
+  btnEl.setAttribute?.('aria-label', ariaLabel);
+  btnEl.setAttribute?.('title', resolvedTitle);
+  (btnEl as { title?: string }).title = resolvedTitle;
+}
+
 export function getAdminActionLabel(isAdmin: boolean): string {
   return isAdmin ? EXIT_ADMIN_LABEL : ADMIN_ACCESS_LABEL;
 }
@@ -173,8 +324,11 @@ export function renderAdminBadge(container: HTMLElement, isAdmin: boolean): HTML
       badge.className = 'studio-admin-badge';
       badge.setAttribute('role', 'status');
 
+      const actions = head.querySelector('.studio-head-actions');
       const closeBtn = head.querySelector('#studio-close');
-      if (closeBtn && typeof closeBtn.before === 'function') {
+      if (actions && typeof actions.before === 'function') {
+        actions.before(badge);
+      } else if (closeBtn && typeof closeBtn.before === 'function') {
         closeBtn.before(badge);
       } else {
         head.append(badge);
