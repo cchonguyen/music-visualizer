@@ -33,12 +33,23 @@
    is the shared 20 px round thumb. Phone sizes stay in style.css (44 px rows, 28 px knob). */
 .studio .tp-lblv_l,
 .studio .tp-txtv_i,
-.studio .tp-lstv_s,
 .studio .tp-fldv_t,
 .studio .tp-rotv_t,
 .studio .tp-btnv_b {
   font-size: var(--ui-text-size);
   line-height: var(--ui-text-lh);
+}
+.studio .tp-lstv_s {
+  font-size: var(--ui-text-size);
+  min-height: 0;
+  height: var(--cnt-usz);
+  line-height: var(--cnt-usz);
+  padding: 0 22px 0 6px;
+  border: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  background-image: none;
 }
 @media (min-width: 600px) {
   /* Compact desktop Studio rows (22 px unit, 3 px spacing; phones keep 44 px). */
@@ -86,15 +97,15 @@
 
 /* Slice 25.11: Built-in preset read-only hint & inline Studio prompt/confirmation rows */
 .studio-readonly-hint {
-  margin: var(--space-1) 0 var(--space-2);
-  padding: var(--space-2) var(--space-3);
+  margin: var(--space-1) 0;
+  padding: 4px 8px;
   background: var(--surface-raised);
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
   color: var(--text-muted);
   font-family: var(--font-sans);
-  font-size: var(--control-fs-compact, 13px);
-  line-height: 1.4;
+  font-size: 11px;
+  line-height: 1.3;
 }
 
 .studio-inline-prompt {

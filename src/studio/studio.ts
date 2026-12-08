@@ -14,7 +14,7 @@ import { LAYER_FACTORIES, applyPresetToScene, applyValues, hasLinks, readWarpOps
 import { WARP_OP_LABELS, WARP_OP_MAX, isWarpOpType, warpOpSpecs, type WarpOpType } from '../presets/warpOps';
 import { LAYER_SPECS } from '../presets/layerSchemas';
 import { SCHEMAS, SYSTEM_SUBFOLDER_LABELS, formatLayerType, getSystemSubfolder, type SystemSubfolder } from '../presets/builtin';
-import { AUDIO_SOURCES, BLEND_SECONDS_SPEC, LFO_RATE_DEFAULT, LFO_RATE_MAX, LFO_RATE_MIN, LINK_COOLDOWN_DEFAULT, MORPH_RATE_DEFAULT, MORPH_RATE_MAX, MORPH_RATE_MIN, PRESET_BLEND_MAX_SEC, PRESET_BLEND_MIN_SEC, PRESET_DISPLAY_MAX_SEC, PRESET_DISPLAY_MIN_SEC, SECONDS_SPEC, STYLE_SPEC, TRANSITION_STYLES, clampBlendSec, clampDisplaySec, type Preset, type Settings, type Setting } from '../presets/format';
+import { AUDIO_SOURCES, BLEND_SECONDS_SPEC, LFO_RATE_DEFAULT, LFO_RATE_MAX, LFO_RATE_MIN, LINK_COOLDOWN_DEFAULT, MORPH_RATE_DEFAULT, MORPH_RATE_MAX, MORPH_RATE_MIN, PRESET_BLEND_MAX_SEC, PRESET_BLEND_MIN_SEC, PRESET_DISPLAY_MAX_SEC, PRESET_DISPLAY_MIN_SEC, SECONDS_SPEC, STYLE_SPEC, TRAILS_SPEC, TRANSITION_STYLES, clampBlendSec, clampDisplaySec, type Preset, type Settings, type Setting } from '../presets/format';
 import { summarizeAudioLink } from '../presets/linkRecipes';
 import type { ReactiveSliderHandle } from './reactiveSlider';
 import { MAX_LAYER_SEED, applyMashup, mutateSettings, newLayerSeed, randomiseLayerSettings, randomiseSettings } from '../presets/variation';
@@ -183,6 +183,8 @@ export class Studio {
   private saveBtn: ButtonApi | null = null;
   private undoBtn: ButtonApi | null = null;
   private redoBtn: ButtonApi | null = null;
+  private frameTimeBinding: { refresh?: () => void } | null = null;
+  private linkMonitorBinding: { refresh?: () => void } | null = null;
   private frameTimer: ReturnType<typeof setInterval> | null = null;
   /** Polite live region that announces the "Tap again" state of Delete. */
   private readonly deleteLive: HTMLElement;
@@ -356,8 +358,9 @@ export class Studio {
     this.frameTimer = setInterval(() => {
       if (!this.visible || !this.pane) return;
       this.monitor.ms = this.opts.frameMs?.() ?? 0;
+      this.frameTimeBinding?.refresh?.();
+      this.linkMonitorBinding?.refresh?.();
       this.refreshDirtyState();
-      this.pane.refresh();
     }, 500);
   }
 
@@ -722,6 +725,8 @@ export class Studio {
       this.adminUnsubscribe();
       this.adminUnsubscribe = undefined;
     }
+    this.frameTimeBinding = null;
+    this.linkMonitorBinding = null;
     this.pane?.dispose();
     this.pane = null;
   }
@@ -848,7 +853,7 @@ export class Studio {
 
   /** (Re)build the panel for preset `id`. Call after every switch or structure change. */
   bind(id: string): void {
-    const scroller = this.container;
+    const scroller = this.body.scrollTop > 0 ? this.body : (this.container.scrollTop > 0 ? this.container : this.body);
     const scrollTop = scroller?.scrollTop ?? 0;
     const open = collectOpenFolders(this.pane);
     this.buildPanel(id);
@@ -871,6 +876,8 @@ export class Studio {
     this.saveBtn = null;
     this.undoBtn = null;
     this.redoBtn = null;
+    this.frameTimeBinding = null;
+    this.linkMonitorBinding = null;
     if (this.directorUnsubscribe) {
       this.directorUnsubscribe();
       this.directorUnsubscribe = undefined;
@@ -1153,9 +1160,18 @@ export class Studio {
       const opacityTargetKey = `${id}L_opacity_${this.selected}`;
       const applyLayerConfig = () => applyPresetToScene(preset, session.sceneOf(id));
       const opacityCtx = makeReactiveCtx(opacityTargetKey, applyLayerConfig);
+      const layerTarget =
+        layer.trails === undefined
+          ? new Proxy(layer, {
+              get(target, prop, receiver) {
+                if (prop === 'trails' && target.trails === undefined) return TRAILS_SPEC.default;
+                return Reflect.get(target, prop, receiver);
+              },
+            })
+          : layer;
       const layerCtrls = buildLayerControls(
         pane,
-        layer,
+        layerTarget,
         preset,
         session.sceneOf(id),
         session,
@@ -1862,6 +1878,7 @@ export class Studio {
       readonly: true,
       format: (v: number) => v.toFixed(1),
     });
+    this.frameTimeBinding = frameTimeBinding;
     this.attachHelp(frameTimeBinding, 'Frame time', `How long each frame takes to draw, in milliseconds. At or below ${FRAME_BUDGET_MS} ms keeps 60 frames per second.`);
     this.tagSection('preset', frameTimeBinding);
 
@@ -1945,16 +1962,19 @@ export class Studio {
     this.tagSection('react', linkSmoothBinding);
     if (link.source.startsWith('lfo')) {
       // LFO rate (slice: adjustable LFOs). Blank means the 0.5 Hz default.
-      const rateBox = link as unknown as { rate?: number };
-      if (rateBox.rate === undefined) rateBox.rate = LFO_RATE_DEFAULT;
+      const rateBox = { rate: (link as unknown as { rate?: number }).rate ?? LFO_RATE_DEFAULT };
       const lfoRateBinding = pane.addBinding(rateBox, 'rate', { label: 'LFO rate (Hz)', min: LFO_RATE_MIN, max: LFO_RATE_MAX, step: 0.05 });
-      lfoRateBinding.on('change', onEdit);
+      lfoRateBinding.on('change', (ev: { value: unknown }) => {
+        (link as unknown as { rate?: number }).rate = Number(ev.value);
+        onEdit();
+      });
       this.attachHelp(lfoRateBinding, 'LFO rate (Hz)', 'How many times per second the slow wave goes up and down.');
       this.tagSection('react', lfoRateBinding);
     }
     // The runner's keys are `${presetId}${L|F}…`, so the preset id goes in front.
     this.linkMonitor.value = target.meterKey ? this.opts.linkMeter?.(`${id}${target.meterKey}`) ?? 0 : 0;
     const linkMonitorBinding = pane.addBinding(this.linkMonitor, 'value', { label: 'Source now (0–1)', readonly: true, format: (v: number) => v.toFixed(2) });
+    this.linkMonitorBinding = linkMonitorBinding;
     this.attachHelp(linkMonitorBinding, 'Source now (0–1)', 'The source level right now, from 0 to 1.');
     this.tagSection('react', linkMonitorBinding);
     const removeLinkBtn = pane.addButton({ title: 'Remove audio link' });
@@ -1996,6 +2016,7 @@ export class Studio {
       this.attachHelp(warpPickBinding, 'Warp operator', 'Select which warp field operator in the stack (up to 4) to edit or remove.');
       this.tagSection('look', warpPickBinding);
     }
+    const doc = this.getDoc();
     let newWarpTypeBinding: any = null;
     let addWarpBtn: ButtonApi | null = null;
     if (list.length < WARP_OP_MAX) {
@@ -2005,7 +2026,6 @@ export class Studio {
         if (isWarpOpType(ev.value)) this.warpAddType = ev.value;
       });
       this.attachHelp(newWarpTypeBinding, 'New warp operator', 'Choose the warp operator effect type to add to the stack.');
-      this.tagSection('look', newWarpTypeBinding);
       addWarpBtn = pane.addButton({ title: 'Add warp operator' });
       addWarpBtn.on('click', () => {
         session.commit(id);
@@ -2017,6 +2037,21 @@ export class Studio {
       });
       attachIconOnlyButton(addWarpBtn, 'plus', 'Add warp operator', 'Append the chosen warp operator to the warp field stack');
       this.attachHelp(addWarpBtn, 'Add warp operator', 'Append the chosen warp operator to the preset’s warp field stack.');
+
+      if (doc && newWarpTypeBinding?.element) {
+        const addWarpRow = doc.createElement('div');
+        addWarpRow.className = 'studio-inline-action-row studio-add-warp-row';
+        if (typeof (newWarpTypeBinding.element as any).before === 'function') {
+          (newWarpTypeBinding.element as any).before(addWarpRow);
+        }
+        (newWarpTypeBinding.element as any)?.remove?.();
+        (addWarpBtn.element as any)?.remove?.();
+        addWarpRow.append(newWarpTypeBinding.element, addWarpBtn.element);
+        this.tagSection('look', addWarpRow);
+      } else {
+        this.tagSection('look', newWarpTypeBinding);
+        this.tagSection('look', addWarpBtn);
+      }
     }
     const op = list[this.warpIndex];
     let removeWarpBtn: ButtonApi | null = null;
@@ -2066,22 +2101,17 @@ export class Studio {
       this.attachHelp(removeWarpBtn, 'Remove warp operator', 'Delete the selected warp operator from the stack.');
     }
 
-    const warpActionBtns = [addWarpBtn, removeWarpBtn].filter((b): b is ButtonApi => Boolean(b));
-    const doc = this.getDoc();
-    if (doc && warpActionBtns.length > 0) {
+    if (doc && removeWarpBtn?.element) {
       const warpActionsBar = doc.createElement('div');
       warpActionsBar.className = 'studio-icon-toolbar studio-warp-actions';
-      const anchorBinding = newWarpTypeBinding ?? warpPickBinding;
-      if (anchorBinding?.element && typeof (anchorBinding.element as any).after === 'function') {
-        (anchorBinding.element as any).after(warpActionsBar);
-      } else if (warpActionBtns[0]?.element && typeof (warpActionBtns[0].element as any).before === 'function') {
-        (warpActionBtns[0].element as any).before(warpActionsBar);
+      if (typeof (removeWarpBtn.element as any).before === 'function') {
+        (removeWarpBtn.element as any).before(warpActionsBar);
       }
-      for (const b of warpActionBtns) (b.element as any)?.remove?.();
-      warpActionsBar.append(...warpActionBtns.map((b) => b.element));
+      (removeWarpBtn.element as any)?.remove?.();
+      warpActionsBar.append(removeWarpBtn.element);
       this.tagSection('look', warpActionsBar);
-    } else {
-      for (const b of warpActionBtns) this.tagSection('look', b);
+    } else if (removeWarpBtn) {
+      this.tagSection('look', removeWarpBtn);
     }
   }
 

@@ -689,7 +689,7 @@ body.drag-over #stage { outline: 4px dashed var(--accent); outline-offset: -12px
 
 /* Studio (slice 9.3, consolidated in Stage 33). Desktop: right-side panel, 320px, 12px inset. Under 600px: bottom sheet. */
 .studio {
-  position: fixed; top: 12px; right: 12px; bottom: 12px; width: 320px; max-width: 90vw; overflow-y: auto; z-index: 5;
+  position: fixed; top: 12px; right: 12px; bottom: 12px; width: 320px; max-width: 90vw; overflow: hidden; z-index: 5;
   display: flex; flex-direction: column;
   background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius-dialog);
   /* Tweakpane theme, mapped to Harness UI tokens. */
@@ -740,10 +740,11 @@ body.drag-over #stage { outline: 4px dashed var(--accent); outline-offset: -12px
     top: auto; left: 0; right: 0; bottom: 0; width: 100%; max-width: 100%; max-height: 80vh;
     border-radius: var(--radius-dialog) var(--radius-dialog) 0 0; border-bottom: 0;
     padding: 0 16px calc(12px + env(safe-area-inset-bottom));
-    overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    overflow: hidden;
     --tp-container-unit-size: 44px;
     --tp-container-unit-spacing: 6px;
   }
+  .studio-body { -webkit-overflow-scrolling: touch; }
   .studio:not([hidden]) { animation: studio-slide-up .25s ease-out; }
   .studio .tp-btnv_b, .studio select { min-width: 44px; min-height: 44px; }
   .studio .studio-head-btn { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
@@ -756,7 +757,14 @@ body.drag-over #stage { outline: 4px dashed var(--accent); outline-offset: -12px
     height: 44px;
   }
   .studio .studio-section-fold-actions .studio-icon-only { width: 44px; }
+  .studio .studio-section-fold-actions > .tp-lblv { width: 44px; padding: 0; margin: 0; }
+  .studio .studio-section-fold-actions > .tp-lblv .tp-lblv_v,
+  .studio .studio-section-fold-actions > .tp-lblv .tp-btnv { width: 44px; min-width: 44px; height: 44px; padding: 0; }
   .studio .studio-inline-action-row .studio-icon-only { width: 44px; }
+  .studio .studio-inline-action-row > .studio-icon-only { padding: 0; }
+  .studio .studio-inline-action-row > .studio-icon-only .tp-lblv_v,
+  .studio .studio-inline-action-row > .studio-icon-only .tp-btnv,
+  .studio .studio-inline-action-row > .studio-icon-only .tp-btnv_b { width: 44px; min-width: 44px; height: 44px; padding: 0; }
   .studio input, .studio textarea { min-height: 44px; }
   .studio .tp-sldv { min-height: 44px; }
   .studio .tp-sldv_t { height: 44px; margin: 0; }
@@ -792,6 +800,32 @@ dialog#shortcuts button.key { font: inherit; font-size: var(--control-fs-compact
 dialog#shortcuts button.key { cursor: pointer; }
 
 /* Studio Tweakpane buttons, tiles, section bar, icon toolbars, sliders (Stage 33) */
+.studio .tp-rotv_b { display: none; }
+.studio .tp-lstv { position: relative; }
+.studio .tp-lstv_s {
+  min-height: 0;
+  height: var(--cnt-usz);
+  line-height: var(--cnt-usz);
+  padding: 0 22px 0 6px;
+  border: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  background-image: none;
+}
+.studio .tp-lstv_m {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 4px;
+  margin: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+}
 .studio .tp-btnv_b { font: inherit; font-size: var(--ui-text-size); color: inherit; background: var(--surface-raised); border: 1px solid var(--line-strong); border-radius: var(--radius-control); }
 .studio .tp-btnv_b:active { color: var(--on-accent); }
 .studio-preset-anchor { display: flex; flex-direction: column; gap: 4px; margin-bottom: 4px; }
@@ -850,7 +884,7 @@ dialog#shortcuts button.key { cursor: pointer; }
   padding-left: 4px;
 }
 .studio-tab-dirty-dot {
-  display: inline-block;
+  display: none;
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -858,12 +892,20 @@ dialog#shortcuts button.key { cursor: pointer; }
   margin-left: 4px;
   flex-shrink: 0;
 }
+.studio-tab-dirty .studio-tab-dirty-dot:not([hidden]) { display: inline-block; }
 .studio-tab-dirty-dot[hidden] { display: none; }
 .studio-section-nav .ui-segmented__opt[aria-selected="true"] .studio-tab-dirty-dot { background: var(--on-accent); }
 .studio .studio-section-hidden { display: none !important; }
 .studio .studio-tiles { display: flex; flex-direction: column; gap: 4px; margin: 4px 0; }
-.studio .studio-icon-toolbar { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; margin: 4px 0; }
+.studio .studio-icon-toolbar { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; margin: 4px 0; padding: 0 4px; }
 .studio .studio-icon-toolbar > .tp-btnv { flex: 1 1 0; margin: 0; min-width: 0; }
+.studio .studio-icon-toolbar > .tp-lblv { flex: 1 1 0; min-width: 0; padding: 0; margin: 0; }
+.studio .studio-icon-toolbar > .tp-lblv .tp-lblv_v,
+.studio .studio-icon-toolbar > .tp-lblv .tp-btnv,
+.studio .studio-icon-toolbar > .tp-lblv .tp-btnv_b {
+  width: 100%;
+  min-width: 0;
+}
 .studio .studio-icon-only .tp-btnv_t {
   position: absolute;
   width: 1px;
@@ -894,6 +936,19 @@ dialog#shortcuts button.key { cursor: pointer; }
   background: var(--bad-tint);
   border-color: transparent;
 }
+.studio .studio-section-fold-actions > .tp-lblv {
+  flex: 0 0 auto;
+  width: 28px;
+  padding: 0;
+  margin: 0;
+}
+.studio .studio-section-fold-actions > .tp-lblv .tp-lblv_v,
+.studio .studio-section-fold-actions > .tp-lblv .tp-btnv {
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0;
+}
 .studio .studio-section-fold-actions .studio-icon-only { flex: 0 0 auto; width: 28px; margin: 0; }
 .studio .studio-section-fold-actions .studio-icon-only .tp-btnv_b {
   width: 28px;
@@ -902,9 +957,17 @@ dialog#shortcuts button.key { cursor: pointer; }
   min-height: 28px;
   padding: 0;
 }
-.studio .studio-inline-action-row { display: flex; align-items: center; gap: 4px; margin: 2px 0; }
-.studio .studio-inline-action-row > :first-child { flex: 1 1 auto; min-width: 0; margin: 0; }
-.studio .studio-inline-action-row > .studio-icon-only { flex: 0 0 auto; width: 28px; margin: 0; }
+.studio .studio-inline-action-row { display: flex; align-items: center; gap: 4px; margin: 2px 0; padding-right: 4px; }
+.studio .studio-inline-action-row > :first-child { flex: 1 1 auto; min-width: 0; margin: 0; padding-right: 0; }
+.studio .studio-inline-action-row > .studio-icon-only { flex: 0 0 auto; width: 28px; padding: 0; margin: 0; }
+.studio .studio-inline-action-row > .studio-icon-only .tp-lblv_v,
+.studio .studio-inline-action-row > .studio-icon-only .tp-btnv,
+.studio .studio-inline-action-row > .studio-icon-only .tp-btnv_b {
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0;
+}
 .studio .studio-delete-armed .tp-btnv_b,
 .studio .studio-delete-armed .tp-btnv_b:hover {
   background: var(--warn-tint);
@@ -913,7 +976,7 @@ dialog#shortcuts button.key { cursor: pointer; }
 }
 .studio .studio-category-indicator input,
 .studio .studio-category-indicator .tp-txtv_i { color: var(--text-muted); font-style: italic; }
-.studio-body { flex: 1 0 auto; }
+.studio-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .studio-body, .studio .tp-rotv { min-width: 0; max-width: 100%; }
 .studio .tp-sldv, .studio .tp-sldv_t { touch-action: none; }
 .studio .tp-sldv_t { position: relative; }
