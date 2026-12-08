@@ -27,6 +27,11 @@ import {
   saveStudioView,
   isSpecShown,
   STUDIO_VIEW_KEY,
+  STUDIO_SECTION_KEY,
+  STUDIO_SECTIONS,
+  isStudioSection,
+  loadStudioSection,
+  saveStudioSection,
   AUDIO_SOURCE_LABELS,
   TRANSITION_STYLE_LABELS,
   formatEnumOptionLabel,
@@ -60,6 +65,7 @@ import {
   ADMIN_PRECHECK_TIMEOUT_MS,
   createStudioIconSvg,
   attachButtonIcon,
+  attachIconOnlyButton,
 } from './adminControls';
 import { PresetSession } from '../presets/session';
 
@@ -314,7 +320,10 @@ function createMockElement(tagName: string): MockElement {
       const selectors = sel.split(',').map((s) => s.trim());
       const match = (item: MockElement): boolean => {
         for (const s of selectors) {
-          if (s.startsWith('.')) {
+          if (s.startsWith('#')) {
+            const id = s.slice(1);
+            if (item.attributes['id'] === id) return true;
+          } else if (s.startsWith('.')) {
             const cls = s.slice(1);
             if (item.className.split(/\s+/).includes(cls)) return true;
           } else if (item.tagName.toLowerCase() === s.toLowerCase()) {
@@ -337,7 +346,10 @@ function createMockElement(tagName: string): MockElement {
       const selectors = sel.split(',').map((s) => s.trim());
       const match = (item: MockElement): boolean => {
         for (const s of selectors) {
-          if (s.startsWith('.')) {
+          if (s.startsWith('#')) {
+            const id = s.slice(1);
+            if (item.attributes['id'] === id) return true;
+          } else if (s.startsWith('.')) {
             const cls = s.slice(1);
             if (item.className.split(/\s+/).includes(cls)) return true;
           } else if (item.tagName.toLowerCase() === s.toLowerCase()) {
@@ -4385,7 +4397,7 @@ describe('Slice 25.11: Humanized labels, [Linked]/[Morphed] badges, read-only hi
     expect(hint).not.toBeNull();
     expect(hint!.getAttribute('role')).toBe('status');
     expect(hint!.textContent).toContain('read-only');
-    expect(hint!.textContent).toContain('Favourite');
+    expect(hint!.textContent).toContain('Favorite');
     expect(hint!.textContent).toContain('Skip');
     expect(hint!.textContent).toContain('Save as…');
 
@@ -5382,5 +5394,568 @@ describe('buildStudioPresetThumb (Slice 32.459)', () => {
     expect(fallback.classList.has('studio-preset-thumb-fallback')).toBe(true);
     expect(fallback.children).toHaveLength(0);
     expect(fallback.textContent.length).toBeGreaterThan(0);
+  });
+});
+
+describe('Stage 33 Slice 33.1: Compact Studio Consolidation, Quick-Switch Sections, Inline Lucide Toolbars & American English', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    saveStudioSection('layers');
+  });
+
+  function setupConsolidatedStudio(opts: {
+    admin?: boolean;
+    withHeader?: boolean;
+    isPopout?: boolean;
+    layers?: LayerEntry[];
+    warp?: Preset['warp'];
+    blendSec?: number;
+  } = {}) {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+      clear: () => void store.clear(),
+    } as unknown as Storage);
+
+    const container = createMockElement('div');
+    const popoutOpenBtn = createMockElement('button');
+    popoutOpenBtn.setAttribute('id', 'popout-open');
+    (popoutOpenBtn as any).click = vi.fn();
+
+    let head: MockElement | null = null;
+    let closeBtn: MockElement | null = null;
+    if (opts.withHeader !== false) {
+      head = createMockElement('div');
+      head.className = 'studio-head sheet-head';
+      const title = createMockElement('span');
+      title.textContent = 'Studio';
+      head.appendChild(title);
+      if (opts.isPopout) {
+        const status = createMockElement('span');
+        status.setAttribute('id', 'popout-status');
+        head.appendChild(status);
+      }
+      closeBtn = createMockElement('button');
+      closeBtn.setAttribute('id', 'studio-close');
+      closeBtn.textContent = 'Close';
+      head.appendChild(closeBtn);
+      container.appendChild(head);
+    }
+
+    const body = createMockElement('div');
+    body.className = 'studio-body';
+    container.appendChild(body);
+
+    const docRef = container.ownerDocument;
+    docRef.getElementById = (elId: string) => {
+      if (elId === 'popout-open') return popoutOpenBtn;
+      if (elId === 'popout-status' && opts.isPopout) return head?.querySelector('#popout-status') ?? null;
+      return null;
+    };
+
+    const layers: LayerEntry[] = opts.layers ?? [
+      {
+        type: 'tunnel',
+        enabled: true,
+        opacity: 1,
+        blend: 'add',
+        params: { ringDensity: { value: 0.5 }, twist: { value: 0 } },
+      },
+      {
+        type: 'shape',
+        enabled: true,
+        opacity: 0.8,
+        blend: 'add',
+        params: { baseShape: { value: 'circle' }, effectType: { value: 'bars' } },
+        opacityLink: { source: 'bass', amount: 0.3, smooth: 0.2 },
+      },
+    ];
+
+    const preset: Preset = {
+      version: 1,
+      name: 'Stage 33 Test',
+      tags: [],
+      transition: { style: 'crossfade', seconds: 0.5 },
+      blendSec: opts.blendSec,
+      feedback: {
+        zoom: { value: 1.0 },
+        rotate: { value: 0, link: { source: 'bass', amount: 0.2, smooth: 0.2 } },
+      },
+      layers,
+      warp: opts.warp ?? [newWarpOperator('curl')],
+      post: { bloom: { value: 0.25 } },
+    };
+
+    let dirty = false;
+    const folders = [{ id: 'f-1', name: 'Live Sets', createdAt: 1000 }];
+    const entry = { id: 'user-33', builtin: false, folderId: 'f-1', preset };
+    const builtinEntry = {
+      id: 'crown',
+      builtin: true,
+      preset: JSON.parse(JSON.stringify(ALL_PRESETS[0]!.preset)),
+    };
+
+    const scene = {
+      layers: layers.map(() => ({ setParams: vi.fn() })),
+      setFeedback: vi.fn(),
+      setLayerConfig: vi.fn(),
+      setWarpOps: vi.fn(),
+    };
+
+    const session: any = {
+      get: vi.fn((id: string) => (id === 'crown' ? builtinEntry : id === 'user-33' ? entry : undefined)),
+      list: vi.fn(() => [builtinEntry, entry]),
+      listCategorized: vi.fn(() => ({
+        system: { showcase: [], flagship: [], classics: [builtinEntry] },
+        user: { folders: [{ folder: folders[0]!, entries: [entry] }], unfiled: [] },
+      })),
+      getFolders: vi.fn(() => [...folders]),
+      getPresetFolder: vi.fn((id: string) => (id === 'user-33' ? entry.folderId : undefined)),
+      setPresetFolder: vi.fn(),
+      setPresetTags: vi.fn((_id: string, tags: string[]) => {
+        preset.tags = [...tags];
+      }),
+      monitorOf: vi.fn(() => undefined),
+      isSolo: vi.fn(() => false),
+      isMuted: vi.fn(() => false),
+      isDirty: vi.fn(() => dirty),
+      canUndo: () => false,
+      canRedo: () => false,
+      undo: vi.fn(),
+      redo: vi.fn(),
+      save: vi.fn(() => {
+        dirty = false;
+      }),
+      saveAs: vi.fn(() => 'user-33-copy'),
+      duplicateLayer: vi.fn(() => 1),
+      shiftMonitorAfterRemove: vi.fn(),
+      sceneOf: vi.fn(() => scene),
+      commit: vi.fn(() => {
+        dirty = true;
+      }),
+      refreshPost: vi.fn(),
+      rebuild: vi.fn(),
+      exportJson: () => '{}',
+    };
+
+    let activePane: any = null;
+    const paneFactory = vi.fn(() => {
+      activePane = createMockPane();
+      return activePane;
+    });
+
+    const adminGateway = new AdminGateway({ mock: true, defaultAdmin: Boolean(opts.admin) });
+    const studio = new Studio(container as any, {
+      session,
+      switchTo: vi.fn(),
+      paneFactory,
+      adminGateway,
+      frameMs: () => 5.2,
+    });
+
+    return {
+      store,
+      container,
+      head,
+      closeBtn,
+      popoutOpenBtn,
+      body,
+      preset,
+      session,
+      studio,
+      paneFactory,
+      getPane: () => activePane,
+      setDirty: (v: boolean) => {
+        dirty = v;
+      },
+    };
+  }
+
+  it('persists active StudioSection under mv.studio.section with layers default and invalid fallback', () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+    } as unknown as Storage);
+
+    expect(isStudioSection('layers')).toBe(true);
+    expect(isStudioSection('look')).toBe(true);
+    expect(isStudioSection('react')).toBe(true);
+    expect(isStudioSection('preset')).toBe(true);
+    expect(isStudioSection('invalid')).toBe(false);
+
+    expect(loadStudioSection()).toBe('layers');
+    saveStudioSection('look');
+    expect(store.get(STUDIO_SECTION_KEY)).toBe('look');
+    expect(loadStudioSection()).toBe('look');
+
+    store.set(STUDIO_SECTION_KEY, 'unknown-tab');
+    saveStudioSection('layers');
+    expect(loadStudioSection()).toBe('layers');
+    store.set(STUDIO_SECTION_KEY, 'unknown-tab');
+    expect(loadStudioSection()).toBe('layers');
+  });
+
+  it('mounts compact Lucide icon header actions (#studio-popout, #studio-close) and omits popout inside popout window', () => {
+    const docked = setupConsolidatedStudio({ withHeader: true, isPopout: false });
+    const popoutBtn = docked.container.querySelector('#studio-popout');
+    const closeBtn = docked.container.querySelector('#studio-close');
+
+    expect(popoutBtn).not.toBeNull();
+    expect(closeBtn).not.toBeNull();
+    expect(docked.container.querySelector('.studio-head-actions')).not.toBeNull();
+
+    expect(popoutBtn!.classList.contains('ui-icon-btn')).toBe(true);
+    expect(popoutBtn!.classList.contains('studio-head-btn')).toBe(true);
+    expect(popoutBtn!.getAttribute('aria-label')).toBe('Pop out Studio');
+    expect(popoutBtn!.getAttribute('title')).toContain('Pop out Studio');
+    expect(popoutBtn!.querySelector('.ui-icon')?.getAttribute('data-icon')).toBe('external-link');
+
+    expect(closeBtn!.classList.contains('ui-icon-btn')).toBe(true);
+    expect(closeBtn!.classList.contains('studio-head-btn')).toBe(true);
+    expect(closeBtn!.getAttribute('aria-label')).toBe('Close Studio');
+    expect(closeBtn!.getAttribute('title')).toBe('Close Studio (E)');
+    expect(closeBtn!.querySelector('.ui-icon')?.getAttribute('data-icon')).toBe('x');
+
+    // Clicking #studio-popout triggers #popout-open click
+    popoutBtn!.dispatchEvent({ type: 'click' });
+    expect((docked.popoutOpenBtn as any).click).toHaveBeenCalledTimes(1);
+
+    // Helper bar integration for header actions
+    popoutBtn!.dispatchEvent({ type: 'mouseenter' });
+    expect(docked.studio.helperBar.querySelector('.helper-param-name')?.textContent).toBe('Pop out Studio');
+    popoutBtn!.dispatchEvent({ type: 'mouseleave' });
+    expect(docked.studio.helperBar.textContent).toBe(STUDIO_HELPER_IDLE_TEXT);
+
+    // Popout window omits #studio-popout
+    const popoutWin = setupConsolidatedStudio({ withHeader: true, isPopout: true });
+    expect(popoutWin.container.querySelector('#studio-popout')).toBeNull();
+    expect(popoutWin.container.querySelector('#studio-close')).not.toBeNull();
+  });
+
+  it('mounts always-visible .studio-preset-anchor and sticky .studio-section-bar with pinned Expand/Collapse All across every tab', () => {
+    const { container, studio, getPane } = setupConsolidatedStudio();
+    studio.bind('user-33');
+    const pane = getPane();
+
+    // Anchor has thumb + Preset select and no data-studio-section
+    const anchor = container.querySelector('.studio-preset-anchor');
+    expect(anchor).not.toBeNull();
+    expect(anchor!.getAttribute('data-studio-section')).toBeNull();
+    expect(anchor!.querySelector('.studio-preset-thumb')).not.toBeNull();
+    expect(anchor!.querySelector('select')).not.toBeNull();
+
+    // Section bar has 4 tabs in role="tablist" and pinned Expand/Collapse All outside tablist
+    const bar = container.querySelector('.studio-section-bar');
+    expect(bar).not.toBeNull();
+    expect(bar!.getAttribute('data-studio-section')).toBeNull();
+    const tablist = bar!.querySelector('.studio-section-nav');
+    expect(tablist).not.toBeNull();
+    expect(tablist!.getAttribute('role')).toBe('tablist');
+
+    const tabs = tablist!.querySelectorAll('.studio-section-tab');
+    expect(tabs.map((t) => t.getAttribute('data-section'))).toEqual(STUDIO_SECTIONS.map((s) => s.id));
+    expect(tabs.map((t) => t.textContent)).toEqual(['Layers', 'Look', 'React', 'Preset']);
+
+    const foldActions = bar!.querySelector('.studio-section-fold-actions');
+    expect(foldActions).not.toBeNull();
+    expect(tablist!.contains(foldActions)).toBe(false);
+
+    const expandIcon = foldActions!.querySelectorAll('.ui-icon').find((i) => i.getAttribute('data-icon') === 'chevrons-down');
+    const collapseIcon = foldActions!.querySelectorAll('.ui-icon').find((i) => i.getAttribute('data-icon') === 'chevrons-up');
+    expect(expandIcon).toBeDefined();
+    expect(collapseIcon).toBeDefined();
+
+    // Pinned fold buttons stay visible on every tab and toggle all activePane.folders
+    const expandBtn = pane.buttons.find((b: any) => b.title === 'Expand All');
+    const collapseBtn = pane.buttons.find((b: any) => b.title === 'Collapse All');
+    for (const sec of ['layers', 'look', 'react', 'preset'] as const) {
+      studio.setActiveSection(sec);
+      expect(bar!.hidden).toBeFalsy();
+      expect(foldActions!.hidden).toBeFalsy();
+      expandBtn.fire('click');
+      expect(pane.folders.every((f: any) => f.folder.expanded === true)).toBe(true);
+      collapseBtn.fire('click');
+      expect(pane.folders.every((f: any) => f.folder.expanded === false)).toBe(true);
+    }
+  });
+
+  it('switches sections without rebuilding Pane, updates section visibility, and keeps Blend time (s) hidden when customBlend is false', () => {
+    const { container, studio, paneFactory, getPane, store } = setupConsolidatedStudio({ blendSec: undefined });
+    studio.bind('user-33');
+    expect(paneFactory).toHaveBeenCalledTimes(1);
+    expect(studio.getActiveSection()).toBe('layers');
+
+    const pane = getPane();
+    const layerSelect = pane.bindings.find((b: any) => b.options?.label === 'Layer')!;
+    const randomBtn = pane.buttons.find((b: any) => b.title === 'Randomize (within safe ranges)')!;
+    const activeLinksFolder = pane.folders.find((f: any) => f.options?.title === '⚡ Active Links')!.folder;
+    const nameBinding = pane.bindings.find((b: any) => b.options?.label === 'Name')!;
+    const blendSecBinding = pane.bindings.find((b: any) => b.options?.label === 'Blend time (s)')!;
+
+    // Initially on 'layers'
+    expect(layerSelect.element.classList.contains('studio-section-hidden')).toBe(false);
+    expect(layerSelect.element.hidden).toBe(false);
+    expect(randomBtn.element.classList.contains('studio-section-hidden')).toBe(true);
+    expect(activeLinksFolder.element.classList.contains('studio-section-hidden')).toBe(true);
+    expect(nameBinding.element.classList.contains('studio-section-hidden')).toBe(true);
+
+    // Click 'Look' tab
+    const lookTab = container.querySelectorAll('.studio-section-tab').find((t) => t.getAttribute('data-section') === 'look')!;
+    lookTab.dispatchEvent({ type: 'click' });
+    expect(studio.getActiveSection()).toBe('look');
+    expect(store.get(STUDIO_SECTION_KEY)).toBe('look');
+    expect(paneFactory).toHaveBeenCalledTimes(1);
+    expect(layerSelect.element.classList.contains('studio-section-hidden')).toBe(true);
+    expect(randomBtn.element.classList.contains('studio-section-hidden')).toBe(false);
+    expect(randomBtn.element.hidden).toBe(false);
+
+    // Switch to 'react'
+    studio.setActiveSection('react');
+    expect(activeLinksFolder.element.classList.contains('studio-section-hidden')).toBe(false);
+    expect(activeLinksFolder.element.hidden).toBe(false);
+    expect(randomBtn.element.classList.contains('studio-section-hidden')).toBe(true);
+
+    // Switch to 'preset': Name visible, Blend time (s) stays hidden while customBlend is false
+    studio.setActiveSection('preset');
+    expect(nameBinding.element.classList.contains('studio-section-hidden')).toBe(false);
+    expect(nameBinding.element.hidden).toBe(false);
+    expect(blendSecBinding.hidden).toBe(true);
+    expect(blendSecBinding.element.hidden).toBe(true);
+
+    // Enabling customBlend shows Blend time (s) across re-application of Preset tab
+    const customBlend = pane.bindings.find((b: any) => b.options?.label === 'Custom blend time')!;
+    customBlend.fire('change', true);
+    studio.setActiveSection('layers');
+    studio.setActiveSection('preset');
+    expect(blendSecBinding.hidden).toBe(false);
+    expect(blendSecBinding.element.hidden).toBe(false);
+    expect(paneFactory).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports ArrowRight, ArrowLeft, Home, and End keyboard navigation across section tabs', () => {
+    const { container, studio } = setupConsolidatedStudio();
+    studio.bind('user-33');
+    const tabs = container.querySelectorAll('.studio-section-tab');
+    const fireKey = (tabIdx: number, key: string) => {
+      tabs[tabIdx]!.dispatchEvent({
+        type: 'keydown',
+        key,
+        preventDefault: vi.fn(),
+      });
+    };
+
+    expect(studio.getActiveSection()).toBe('layers');
+    expect(tabs[0]!.getAttribute('aria-selected')).toBe('true');
+    expect(tabs[0]!.getAttribute('tabindex')).toBe('0');
+    expect(tabs[1]!.getAttribute('tabindex')).toBe('-1');
+
+    fireKey(0, 'ArrowRight');
+    expect(studio.getActiveSection()).toBe('look');
+    expect(tabs[1]!.getAttribute('aria-selected')).toBe('true');
+    expect(tabs[1]!.getAttribute('tabindex')).toBe('0');
+    expect(tabs[0]!.getAttribute('aria-selected')).toBe('false');
+    expect(tabs[0]!.getAttribute('tabindex')).toBe('-1');
+
+    fireKey(1, 'End');
+    expect(studio.getActiveSection()).toBe('preset');
+    expect(tabs[3]!.getAttribute('aria-selected')).toBe('true');
+
+    fireKey(3, 'ArrowRight');
+    expect(studio.getActiveSection()).toBe('layers');
+
+    fireKey(0, 'ArrowLeft');
+    expect(studio.getActiveSection()).toBe('preset');
+
+    fireKey(3, 'Home');
+    expect(studio.getActiveSection()).toBe('layers');
+  });
+
+  it('updates Preset tab dirty dot indicator on edits and clears it on save', () => {
+    const showToastSpy = vi.spyOn(toastModule, 'showToast').mockImplementation(() => {});
+    try {
+      const { container, studio, getPane } = setupConsolidatedStudio();
+      studio.bind('user-33');
+      const presetTab = container.querySelectorAll('.studio-section-tab').find((t) => t.getAttribute('data-section') === 'preset')!;
+      const dirtyDot = presetTab.querySelector('.studio-tab-dirty-dot')!;
+
+      expect(dirtyDot.hidden).toBe(true);
+      expect(presetTab.getAttribute('data-dirty')).toBe('false');
+      expect(presetTab.classList.contains('studio-tab-dirty')).toBe(false);
+      expect(presetTab.getAttribute('aria-label')).toBe('Preset');
+
+      const pane = getPane();
+      const transSec = pane.bindings.find((b: any) => b.options?.label === 'Transition seconds')!;
+      transSec.target.seconds = 2.5;
+      transSec.fire('change', 2.5);
+
+      expect(dirtyDot.hidden).toBe(false);
+      expect(presetTab.getAttribute('data-dirty')).toBe('true');
+      expect(presetTab.classList.contains('studio-tab-dirty')).toBe(true);
+      expect(presetTab.getAttribute('aria-label')).toBe('Preset (unsaved changes)');
+
+      const saveBtn = pane.buttons.find((b: any) => b.title.startsWith('Save'))!;
+      saveBtn.fire('click');
+      const refreshedTab = container.querySelectorAll('.studio-section-tab').find((t) => t.getAttribute('data-section') === 'preset')!;
+      expect(refreshedTab.querySelector('.studio-tab-dirty-dot')!.hidden).toBe(true);
+      expect(refreshedTab.getAttribute('data-dirty')).toBe('false');
+    } finally {
+      showToastSpy.mockRestore();
+    }
+  });
+
+  it('renders inline Lucide 16px SVG icon toolbars with aria-label, title, helper bar wiring, and armed Delete state', () => {
+    const { studio, getPane } = setupConsolidatedStudio();
+    studio.bind('user-33');
+    const pane = getPane();
+
+    const expectedIcons: Array<[string, string]> = [
+      ['Expand All', 'chevrons-down'],
+      ['Collapse All', 'chevrons-up'],
+      ['Randomize this layer', 'shuffle'],
+      ['Duplicate layer', 'copy'],
+      ['Move layer up', 'arrow-up'],
+      ['Move layer down', 'arrow-down'],
+      ['Remove layer', 'trash-2'],
+      ['Add this layer', 'plus'],
+      ['Add warp operator', 'plus'],
+      ['Remove warp operator', 'trash-2'],
+      ['Add folder', 'folder-plus'],
+      ['Rename folder', 'pencil'],
+      ['Delete folder', 'trash-2'],
+      ['Save', 'save'],
+      ['Save as…', 'file-plus'],
+      ['Duplicate', 'copy'],
+      ['Undo', 'undo-2'],
+      ['Redo', 'redo-2'],
+      ['Delete', 'trash-2'],
+      ['Export .json', 'download'],
+      ['Import .json…', 'upload'],
+      ['Export library', 'folder-down'],
+      ['Import library…', 'folder-up'],
+    ];
+
+    for (const [btnTitle, iconName] of expectedIcons) {
+      const btn = pane.buttons.find((b: any) => b.title === btnTitle);
+      expect(btn, `missing button "${btnTitle}"`).toBeDefined();
+      expect(btn.element.classList.contains('studio-icon-only')).toBe(true);
+      const btnEl = btn.element.querySelector('.tp-btnv_b')!;
+      expect(btnEl.classList.contains('studio-icon-btn')).toBe(true);
+      expect(btnEl.getAttribute('aria-label')).toBeTruthy();
+      expect(btnEl.getAttribute('title')).toBeTruthy();
+
+      const svg = btnEl.querySelector('.ui-icon')!;
+      expect(svg, `missing svg on "${btnTitle}"`).not.toBeNull();
+      expect(svg.getAttribute('data-icon')).toBe(iconName);
+      expect(svg.getAttribute('width')).toBe('16');
+      expect(svg.getAttribute('height')).toBe('16');
+      expect(svg.getAttribute('fill')).toBe('none');
+      expect(svg.getAttribute('stroke')).toBe('currentColor');
+      expect(svg.getAttribute('stroke-width')).toBe('1.75');
+      expect(svg.getAttribute('stroke-linecap')).toBe('round');
+      expect(svg.getAttribute('stroke-linejoin')).toBe('round');
+
+      // Helper bar updates on hover
+      btn.element.dispatchEvent({ type: 'mouseenter' });
+      expect(studio.helperBar.textContent).not.toBe(STUDIO_HELPER_IDLE_TEXT);
+      btn.element.dispatchEvent({ type: 'mouseleave' });
+    }
+
+    // Two-tap Delete updates .studio-delete-armed, aria-label, and title
+    const delBtn = pane.buttons.find((b: any) => b.title === 'Delete')!;
+    const delInner = delBtn.element.querySelector('.tp-btnv_b')!;
+    delBtn.fire('click');
+    expect(delBtn.title).toBe('Tap again to delete');
+    expect(delBtn.element.classList.contains('studio-delete-armed')).toBe(true);
+    expect(delInner.getAttribute('aria-label')).toBe('Tap again to delete');
+    expect(delInner.getAttribute('title')).toBe('Tap again to delete');
+
+    // attachIconOnlyButton also works on standalone elements
+    const standalone = createMockElement('button');
+    attachIconOnlyButton(standalone, 'plus', 'Standalone', 'Standalone tip');
+    expect(standalone.classList.contains('studio-icon-only')).toBe(true);
+    expect(standalone.classList.contains('studio-icon-btn')).toBe(true);
+    expect(standalone.getAttribute('aria-label')).toBe('Standalone');
+    expect(standalone.getAttribute('title')).toBe('Standalone tip');
+  });
+
+  it('Smart ⚡ Active Links jump switches to layers or look tab before opening the target drawer', () => {
+    const { studio, getPane } = setupConsolidatedStudio();
+    studio.bind('user-33');
+    const pane = getPane();
+    const activeLinksFolder = pane.folders.find((f: any) => f.options?.title === '⚡ Active Links')!.folder;
+    const jumpBtns = activeLinksFolder.element.querySelectorAll('.mv-active-links-jump');
+
+    // Start on React tab
+    studio.setActiveSection('react');
+    expect(studio.getActiveSection()).toBe('react');
+
+    // Jump to Feedback · Spin per frame (rad) -> switches to 'look'
+    const feedbackJump = jumpBtns.find((b: any) => b.textContent.includes('Feedback · Spin per frame (rad)'))!;
+    expect(feedbackJump).toBeDefined();
+    feedbackJump.dispatchEvent({ type: 'click' });
+    expect(studio.getActiveSection()).toBe('look');
+
+    // Switch to Preset tab, then jump to Layer 2 Opacity -> switches to 'layers' and opens Opacity drawer
+    studio.setActiveSection('preset');
+    const freshLinks = getPane().folders.find((f: any) => f.options?.title === '⚡ Active Links')!.folder;
+    const opacityJump = freshLinks.element
+      .querySelectorAll('.mv-active-links-jump')
+      .find((b: any) => b.textContent.includes('2. Shape (circle · bars) · Opacity'))!;
+    expect(opacityJump).toBeDefined();
+    opacityJump.dispatchEvent({ type: 'click' });
+    expect(studio.getActiveSection()).toBe('layers');
+    const opacityBinding = getPane().bindings.find((b: any) => b.options?.label === 'Opacity')!;
+    expect(opacityBinding.element.parentElement.querySelector('.mv-react-drawer')?.textContent).toContain('⚡ Opacity Reactivity');
+  });
+
+  it('normalizes visible Studio UI labels and helper descriptions to American English while keeping internal keys compatible', () => {
+    const { studio, getPane, preset } = setupConsolidatedStudio();
+    const showToastSpy = vi.spyOn(toastModule, 'showToast').mockImplementation(() => {});
+    try {
+      studio.bind('user-33');
+      const pane = getPane();
+
+      expect(pane.bindings.find((b: any) => b.options?.label === 'Favorite')).toBeDefined();
+      expect(pane.bindings.find((b: any) => b.options?.label === 'Keep when randomizing')).toBeDefined();
+      expect(pane.buttons.find((b: any) => b.title === 'Randomize this layer')).toBeDefined();
+      expect(pane.buttons.find((b: any) => b.title === 'Randomize (within safe ranges)')).toBeDefined();
+
+      const dirFolder = pane.folders.find((f: any) => f.options?.title === 'Global Director')!.folder;
+      const globalColBinding = dirFolder.bindings.find((b: any) => b.options?.label === 'Use global color');
+      expect(globalColBinding).toBeDefined();
+
+      // Verify Studio-owned bindings, buttons, and Global Director helper copy contain zero British spellings
+      const studioOwnedBindings = [...(pane.bindings ?? []), ...(dirFolder.bindings ?? [])];
+      for (const b of studioOwnedBindings) {
+        const label = String(b.options?.label ?? '');
+        expect(label).not.toMatch(/favourite|randomise|colour|organise/i);
+        b.element.dispatchEvent({ type: 'mouseenter' });
+        expect(studio.helperBar.textContent).not.toMatch(/favourite|randomise|colour|organise/i);
+        b.element.dispatchEvent({ type: 'mouseleave' });
+      }
+      for (const btn of pane.buttons ?? []) {
+        expect(String(btn.title)).not.toMatch(/favourite|randomise|colour|organise/i);
+        btn.element.dispatchEvent({ type: 'mouseenter' });
+        expect(studio.helperBar.textContent).not.toMatch(/favourite|randomise|colour|organise/i);
+        btn.element.dispatchEvent({ type: 'mouseleave' });
+      }
+
+      // Internal storage keys remain backward-compatible
+      pane.bindings.find((b: any) => b.options?.label === 'Favorite')!.fire('change', true);
+      expect(preset.tags).toContain('favourite');
+      globalColBinding.fire('change', false);
+      expect(preset.directorProfile?.useGlobalColour).toBe(false);
+
+      // Toasts use American English
+      pane.buttons.find((b: any) => b.title === 'Randomize this layer')!.fire('click');
+      expect(showToastSpy).toHaveBeenLastCalledWith(expect.stringContaining('Layer randomized with seed'));
+      getPane().buttons.find((b: any) => b.title === 'Randomize (within safe ranges)')!.fire('click');
+      expect(showToastSpy).toHaveBeenLastCalledWith('Randomized (undo to go back)');
+    } finally {
+      showToastSpy.mockRestore();
+    }
   });
 });

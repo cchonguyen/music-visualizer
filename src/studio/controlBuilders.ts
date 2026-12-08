@@ -500,7 +500,7 @@ export function buildGlobalDirectorControls(
     experienceModeBinding,
     {
       label: 'Experience mode',
-      description: 'A ready-made camera and colour setup. Cinematic moves and recolours, Calm is gentle, Minimal leaves the preset alone, Color Walk keeps still and shifts colour. Custom is your own mix.',
+      description: 'A ready-made camera and color setup. Cinematic moves and recolors, Calm is gentle, Minimal leaves the preset alone, Color Walk keeps still and shifts color. Custom is your own mix.',
     },
     onHelperUpdate,
   );
@@ -576,7 +576,7 @@ export function buildGlobalDirectorControls(
     colorMoodBinding,
     {
       label: 'Color mood',
-      description: 'Tints the picture with a colour palette. Auto changes palettes over time; Native keeps the preset colours.',
+      description: 'Tints the picture with a color palette. Auto changes palettes over time; Native keeps the preset colors.',
     },
     onHelperUpdate,
   );
@@ -596,7 +596,7 @@ export function buildGlobalDirectorControls(
     colorIntensityBinding,
     {
       label: 'Color intensity',
-      description: 'How strongly the palette tints the picture. 0 leaves the preset colours alone.',
+      description: 'How strongly the palette tints the picture. 0 leaves the preset colors alone.',
     },
     onHelperUpdate,
   );
@@ -613,7 +613,7 @@ export function buildGlobalDirectorControls(
     customTintBinding,
     {
       label: 'Custom tint',
-      description: 'Use your own two colours instead of the palette: one for dark areas, one for bright areas.',
+      description: 'Use your own two colors instead of the palette: one for dark areas, one for bright areas.',
     },
     onHelperUpdate,
   );
@@ -631,7 +631,7 @@ export function buildGlobalDirectorControls(
     customShadowTintBinding,
     {
       label: 'Shadow tint',
-      description: 'The colour for dark areas when Custom tint is on.',
+      description: 'The color for dark areas when Custom tint is on.',
     },
     onHelperUpdate,
   );
@@ -649,7 +649,7 @@ export function buildGlobalDirectorControls(
     customHighlightTintBinding,
     {
       label: 'Highlight tint',
-      description: 'The colour for bright areas when Custom tint is on.',
+      description: 'The color for bright areas when Custom tint is on.',
     },
     onHelperUpdate,
   );
