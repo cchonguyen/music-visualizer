@@ -39,7 +39,9 @@ export type StudioIconName =
   | 'download'
   | 'upload'
   | 'folder-down'
-  | 'folder-up';
+  | 'folder-up'
+  | 'sparkles'
+  | 'move-vertical';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -147,6 +149,14 @@ const STUDIO_ICON_PATHS: Record<StudioIconName, readonly string[]> = {
     'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z',
     'M12 10v6',
     'm9 13 3-3 3 3',
+  ],
+  sparkles: [
+    'm12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z',
+  ],
+  'move-vertical': [
+    'M12 2v20',
+    'm17 7-5-5-5 5',
+    'm7 17 5 5 5-5',
   ],
 };
 
@@ -265,6 +275,94 @@ export function attachIconOnlyButton(
   btnEl.setAttribute?.('aria-label', ariaLabel);
   btnEl.setAttribute?.('title', resolvedTitle);
   (btnEl as { title?: string }).title = resolvedTitle;
+}
+
+/**
+ * Turn a Tweakpane button (`.tp-btnv`) or native `<button>` into a compact icon + short label button
+ * while preserving Tweakpane's `btn.title`, `aria-label`, and `title` tooltip.
+ */
+export function attachIconAndLabelButton(
+  elementOrButton: unknown,
+  iconName: StudioIconName | null,
+  visibleLabel: string,
+  ariaLabel: string,
+  tooltip?: string,
+): void {
+  if (!elementOrButton || typeof elementOrButton !== 'object') return;
+  const obj = elementOrButton as { element?: unknown };
+  const el = (obj.element ?? elementOrButton) as HTMLElement | null;
+  if (!el || typeof el !== 'object') return;
+
+  const btnEl = (typeof el.querySelector === 'function' ? el.querySelector<HTMLElement>('.tp-btnv_b') : null) ?? el;
+  if (!btnEl || typeof btnEl !== 'object') return;
+
+  el.classList?.remove?.('studio-icon-only');
+  el.classList?.add?.('studio-icon-label');
+  btnEl.classList?.add?.('studio-icon-btn');
+
+  if (typeof btnEl.querySelectorAll === 'function') {
+    for (const node of Array.from(btnEl.querySelectorAll('.ui-icon, .studio-btn-label'))) {
+      if (typeof (node as HTMLElement).remove === 'function') {
+        (node as HTMLElement).remove();
+      } else if (typeof btnEl.removeChild === 'function') {
+        btnEl.removeChild(node);
+      }
+    }
+  }
+
+  const doc = btnEl.ownerDocument ?? el.ownerDocument ?? (typeof document !== 'undefined' ? document : null);
+  const textEl = typeof btnEl.querySelector === 'function' ? btnEl.querySelector<HTMLElement>('.tp-btnv_t') : null;
+  const icon = iconName && doc ? createStudioIconSvg(doc, iconName) : null;
+
+  if (textEl) {
+    textEl.textContent = visibleLabel;
+    if (icon) {
+      if (typeof textEl.before === 'function') {
+        textEl.before(icon);
+      } else if (typeof btnEl.insertBefore === 'function') {
+        btnEl.insertBefore(icon, textEl);
+      }
+    }
+  } else if (doc) {
+    const labelEl = doc.createElement('span');
+    labelEl.className = 'studio-btn-label';
+    labelEl.textContent = visibleLabel;
+    if (typeof btnEl.replaceChildren === 'function') {
+      if (icon) btnEl.replaceChildren(icon, labelEl);
+      else btnEl.replaceChildren(labelEl);
+    } else {
+      btnEl.textContent = '';
+      if (icon && typeof btnEl.appendChild === 'function') {
+        btnEl.appendChild(icon);
+      }
+      if (typeof btnEl.appendChild === 'function') {
+        btnEl.appendChild(labelEl);
+      }
+    }
+  } else {
+    btnEl.textContent = visibleLabel;
+  }
+
+  const resolvedTitle = tooltip ?? ariaLabel;
+  btnEl.setAttribute?.('aria-label', ariaLabel);
+  btnEl.setAttribute?.('title', resolvedTitle);
+  (btnEl as { title?: string }).title = resolvedTitle;
+}
+
+/** Update only the visible label span inside an icon+label button without clobbering Tweakpane's `btn.title`. */
+export function updateButtonVisibleLabel(elementOrButton: unknown, visibleLabel: string): void {
+  if (!elementOrButton || typeof elementOrButton !== 'object') return;
+  const obj = elementOrButton as { element?: unknown };
+  const el = (obj.element ?? elementOrButton) as HTMLElement | null;
+  if (!el || typeof el !== 'object') return;
+  const btnEl = (typeof el.querySelector === 'function' ? el.querySelector<HTMLElement>('.tp-btnv_b') : null) ?? el;
+  const labelEl =
+    typeof btnEl.querySelector === 'function'
+      ? (btnEl.querySelector<HTMLElement>('.tp-btnv_t') ?? btnEl.querySelector<HTMLElement>('.studio-btn-label'))
+      : null;
+  if (labelEl) {
+    labelEl.textContent = visibleLabel;
+  }
 }
 
 export function getAdminActionLabel(isAdmin: boolean): string {

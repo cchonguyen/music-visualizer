@@ -44,12 +44,37 @@
   min-height: 0;
   height: var(--cnt-usz);
   line-height: var(--cnt-usz);
-  padding: 0 22px 0 6px;
+  padding: 0 24px 0 6px;
   border: 0;
   appearance: none;
   -webkit-appearance: none;
   -moz-appearance: none;
   background-image: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio .studio-preset-anchor .tp-lstv_s,
+.studio .studio-preset-anchor select {
+  height: var(--cnt-usz);
+  min-height: 0;
+  line-height: var(--cnt-usz);
+  padding: 0 24px 0 6px;
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  background-image: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 599px) {
+  .studio .tp-lstv_s,
+  .studio .studio-preset-anchor .tp-lstv_s {
+    min-height: 44px;
+    height: 44px;
+    line-height: 44px;
+  }
 }
 @media (min-width: 600px) {
   /* Compact desktop Studio rows (22 px unit, 3 px spacing; phones keep 44 px). */
@@ -194,6 +219,7 @@
   height: 16px;
 }
 
+.studio .studio-icon-label .ui-icon,
 .studio .studio-section-fold-actions .ui-icon {
   width: 15px;
   height: 15px;
@@ -205,6 +231,8 @@
 
 .studio .tp-lblv,
 .studio .tp-fldv,
+.studio .tp-fldv_b,
+.studio .tp-fldv_c,
 .studio .tp-btnv_b,
 .studio .studio-head-btn,
 .studio .studio-section-nav .ui-segmented__opt {
