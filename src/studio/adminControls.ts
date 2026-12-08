@@ -22,8 +22,8 @@ export type StudioIconName =
   | 'alert-triangle'
   | 'external-link'
   | 'x'
-  | 'chevrons-down'
-  | 'chevrons-up'
+  | 'chevrons-up-down'
+  | 'chevrons-down-up'
   | 'copy'
   | 'arrow-up'
   | 'arrow-down'
@@ -62,13 +62,13 @@ const STUDIO_ICON_PATHS: Record<StudioIconName, readonly string[]> = {
     'M18 6 6 18',
     'm6 6 12 12',
   ],
-  'chevrons-down': [
-    'm7 6 5 5 5-5',
-    'm7 13 5 5 5-5',
+  'chevrons-up-down': [
+    'm7 15 5 5 5-5',
+    'm7 9 5-5 5 5',
   ],
-  'chevrons-up': [
-    'm17 11-5-5-5 5',
-    'm17 18-5-5-5 5',
+  'chevrons-down-up': [
+    'm7 20 5-5 5 5',
+    'm7 4 5 5 5-5',
   ],
   copy: [
     'M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2z',

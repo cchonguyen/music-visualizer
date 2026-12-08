@@ -5663,8 +5663,8 @@ describe('Stage 33 Slice 33.1: Compact Studio Consolidation, Quick-Switch Sectio
     expect(foldActions).not.toBeNull();
     expect(tablist!.contains(foldActions)).toBe(false);
 
-    const expandIcon = foldActions!.querySelectorAll('.ui-icon').find((i) => i.getAttribute('data-icon') === 'chevrons-down');
-    const collapseIcon = foldActions!.querySelectorAll('.ui-icon').find((i) => i.getAttribute('data-icon') === 'chevrons-up');
+    const expandIcon = foldActions!.querySelectorAll('.ui-icon').find((i) => i.getAttribute('data-icon') === 'chevrons-up-down');
+    const collapseIcon = foldActions!.querySelectorAll('.ui-icon').find((i) => i.getAttribute('data-icon') === 'chevrons-down-up');
     expect(expandIcon).toBeDefined();
     expect(collapseIcon).toBeDefined();
 
@@ -5812,8 +5812,8 @@ describe('Stage 33 Slice 33.1: Compact Studio Consolidation, Quick-Switch Sectio
     const pane = getPane();
 
     const expectedIcons: Array<[string, string]> = [
-      ['Expand All', 'chevrons-down'],
-      ['Collapse All', 'chevrons-up'],
+      ['Expand All', 'chevrons-up-down'],
+      ['Collapse All', 'chevrons-down-up'],
       ['Randomize this layer', 'shuffle'],
       ['Duplicate layer', 'copy'],
       ['Move layer up', 'arrow-up'],
