@@ -997,8 +997,8 @@ export class Studio {
     const collapseBtn = pane.addButton({ title: 'Collapse All' });
     expandBtn.on('click', () => this.expandAll());
     collapseBtn.on('click', () => this.collapseAll());
-    attachIconOnlyButton(expandBtn, 'chevrons-down', 'Expand All', 'Expand all collapsible sections');
-    attachIconOnlyButton(collapseBtn, 'chevrons-up', 'Collapse All', 'Collapse all collapsible sections');
+    attachIconOnlyButton(expandBtn, 'chevrons-up-down', 'Expand All', 'Expand all collapsible sections');
+    attachIconOnlyButton(collapseBtn, 'chevrons-down-up', 'Collapse All', 'Collapse all collapsible sections');
     this.attachHelp(expandBtn, 'Expand All', 'Open all collapsible Studio parameter sections and groups.');
     this.attachHelp(collapseBtn, 'Collapse All', 'Close all collapsible Studio parameter sections and groups.');
 
