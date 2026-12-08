@@ -55,9 +55,11 @@ import {
   deleteSystemPresetAction,
   setSystemPresetSubfolderAction,
   promoteUserPresetAction,
-  attachButtonIcon,
   attachIconOnlyButton,
+  attachIconAndLabelButton,
+  updateButtonVisibleLabel,
   createStudioIconSvg,
+  type StudioIconName,
 } from './adminControls';
 
 import { AUDIO_SOURCE_LABELS, TRANSITION_STYLE_LABELS, formatEnumOptionLabel, TRIGGER_LABELS, RESPONSE_LABELS } from './labels';
@@ -438,6 +440,41 @@ export class Studio {
     }
     this.tagSection(section, card);
     return card;
+  }
+
+  private createBtnGroup(
+    doc: Document,
+    elements: Array<HTMLElement | null | undefined>,
+    extraClass = '',
+  ): HTMLElement {
+    const group = doc.createElement('div');
+    group.className = extraClass ? `studio-btn-group ${extraClass}` : 'studio-btn-group';
+    for (const el of elements) {
+      if (!el) continue;
+      (el as any)?.remove?.();
+      group.append(el);
+    }
+    return group;
+  }
+
+  private mountInFolder(
+    folder: any,
+    elements: Array<HTMLElement | null | undefined>,
+  ): void {
+    const folderEl = folder?.element as HTMLElement | undefined;
+    const mount =
+      (folderEl && typeof folderEl.querySelector === 'function' ? folderEl.querySelector<HTMLElement>('.tp-fldv_c') : null) ??
+      folderEl ??
+      this.body;
+    for (const el of elements) {
+      if (!el) continue;
+      (el as any)?.remove?.();
+      if (typeof (mount as any).append === 'function') {
+        (mount as any).append(el);
+      } else if (typeof (mount as any).appendChild === 'function') {
+        (mount as any).appendChild(el);
+      }
+    }
   }
 
   private applyActiveSection(): void {
@@ -1128,7 +1165,7 @@ export class Studio {
       });
 
       const foldActions = doc.createElement('div');
-      foldActions.className = 'studio-section-fold-actions';
+      foldActions.className = 'studio-section-fold-actions studio-btn-group';
       (expandBtn.element as any)?.remove?.();
       (collapseBtn.element as any)?.remove?.();
       foldActions.append(expandBtn.element, collapseBtn.element);
@@ -1355,10 +1392,11 @@ export class Studio {
       if (preset.layers.length > 0 && layerSelectBinding && dupLayerBtn && moveUpBtn && moveDownBtn && removeLayerBtn && layerOnBinding && layerCtrls && soloBinding && muteBinding && lockBinding && seedBinding) {
         const layerHeaderRow = doc.createElement('div');
         layerHeaderRow.className = 'studio-inline-action-row studio-layer-header-row';
-        for (const el of [layerSelectBinding.element, dupLayerBtn.element, moveUpBtn.element, moveDownBtn.element, removeLayerBtn.element]) {
+        const moveGroup = this.createBtnGroup(doc, [moveUpBtn.element, moveDownBtn.element]);
+        for (const el of [layerSelectBinding.element, dupLayerBtn.element, removeLayerBtn.element]) {
           (el as any)?.remove?.();
         }
-        layerHeaderRow.append(layerSelectBinding.element, dupLayerBtn.element, moveUpBtn.element, moveDownBtn.element, removeLayerBtn.element);
+        layerHeaderRow.append(layerSelectBinding.element, dupLayerBtn.element, moveGroup, removeLayerBtn.element);
         this.tagSection('layers', layerSelectBinding);
 
         const toggleGridPrimary = doc.createElement('div');
@@ -1478,10 +1516,12 @@ export class Studio {
     }
     const randomBtn = pane.addButton({ title: 'Randomize (within safe ranges)' });
     randomBtn.on('click', () => this.vary('random'));
+    attachIconAndLabelButton(randomBtn, 'shuffle', 'Random', 'Randomize', 'Randomize (within safe ranges)');
     this.attachHelp(randomBtn, 'Randomize', 'Randomize all unlocked layers, feedback, and post settings within safe visual ranges.');
     this.tagSection('look', randomBtn);
     const mutateBtn = pane.addButton({ title: 'Mutate (±10%)' });
     mutateBtn.on('click', () => this.vary('mutate'));
+    attachIconAndLabelButton(mutateBtn, 'sparkles', '±10%', 'Mutate (±10%)', 'Mutate (±10%)');
     this.attachHelp(mutateBtn, 'Mutate (±10%)', 'Nudge all unlocked layers, feedback, and post settings slightly (±10%) for subtle variations.');
     this.tagSection('look', mutateBtn);
 
@@ -1500,31 +1540,73 @@ export class Studio {
       this.tagSection('look', lookFromBinding);
       mashupBtn = pane.addButton({ title: 'Mashup: use that look on these layers' });
       mashupBtn.on('click', () => this.mashup());
+      attachIconOnlyButton(mashupBtn, 'move-vertical', 'Apply mashup look', 'Mashup: use that look on these layers');
       this.attachHelp(mashupBtn, 'Mashup', 'Copy the chosen preset’s Feedback, Post, Warp, and Reactions onto your current layers.');
       this.tagSection('look', mashupBtn);
     }
 
     if (doc) {
+      const varyHeader = doc.createElement('div');
+      varyHeader.className = 'studio-vary-header';
+      if (randomBtn.element && typeof (randomBtn.element as any).before === 'function') {
+        (randomBtn.element as any).before(varyHeader);
+      }
+      const varyTitle = doc.createElement('span');
+      varyTitle.className = 'studio-card-title';
+      varyTitle.textContent = 'Vary & Mashup';
       const varyActions = doc.createElement('div');
       varyActions.className = 'studio-vary-actions';
-      if (randomBtn.element && typeof (randomBtn.element as any).before === 'function') {
-        (randomBtn.element as any).before(varyActions);
-      }
       (randomBtn.element as any)?.remove?.();
       (mutateBtn.element as any)?.remove?.();
       varyActions.append(randomBtn.element, mutateBtn.element);
+      varyHeader.append(varyTitle, varyActions);
+
+      let mashupRow: HTMLElement | null = null;
+      if (lookFromBinding && mashupBtn) {
+        mashupRow = doc.createElement('div');
+        mashupRow.className = 'studio-inline-action-row studio-mashup-row';
+        (lookFromBinding.element as any)?.remove?.();
+        (mashupBtn.element as any)?.remove?.();
+        mashupRow.append(lookFromBinding.element, mashupBtn.element);
+      }
+
       this.wrapInCard(doc, 'look', 'studio-vary-card', [
-        varyActions,
-        lookFromBinding?.element,
-        mashupBtn?.element,
+        varyHeader,
+        mashupRow,
       ]);
     }
 
     // --- Section 3: React (Active Links, Audio Links & Morphs, Reactions, Global Director) ---
     this.bindActiveLinksOverview(pane, id, preset);
-    const linkEls = this.bindLinkEditor(pane, id, preset);
-    const morphEls = this.bindMorphEditor(pane, id, preset);
-    this.wrapInCard(doc, 'react', 'studio-react-card', [...linkEls, ...morphEls]);
+    const audioLinksFolder = pane.addFolder({ title: 'Audio Links & Morphs', expanded: true });
+    this.sectionFolders.push(audioLinksFolder);
+    this.tagSection('react', audioLinksFolder);
+    const linkRes = this.bindLinkEditor(pane, id, preset);
+    const morphRes = this.bindMorphEditor(pane, id, preset);
+    if (morphRes.addBtn) {
+      attachIconAndLabelButton(
+        morphRes.addBtn,
+        null,
+        'Add morph',
+        'Add morph (swing to a second value)',
+        'Add morph (swing to a second value)',
+      );
+    }
+    if (doc) {
+      if (linkRes.addBtn && morphRes.addBtn) {
+        const pairRow = doc.createElement('div');
+        pairRow.className = 'studio-action-pair';
+        (linkRes.addBtn.element as any)?.remove?.();
+        (morphRes.addBtn.element as any)?.remove?.();
+        pairRow.append(linkRes.addBtn.element, morphRes.addBtn.element);
+        this.mountInFolder(audioLinksFolder, [
+          ...linkRes.els.filter((el) => el !== linkRes.addBtn!.element),
+          pairRow,
+        ]);
+      } else {
+        this.mountInFolder(audioLinksFolder, [...linkRes.els, ...morphRes.els]);
+      }
+    }
     this.bindReactionEditor(pane, id, preset);
 
     const dirFolder = pane.addFolder({ title: 'Global Director', expanded: false });
@@ -1552,77 +1634,211 @@ export class Studio {
     useGlobalColBinding.on('change', (ev: { value: unknown }) => setProfileFlag('useGlobalColour', Boolean(ev.value)));
     this.attachHelp(useGlobalColBinding, 'Use global color', 'When on, Global Director applies its color mood; turn off to keep this preset’s own palette.');
 
-    // --- Section 4: Preset (Management, Actions, Diagnostics, Admin Access) ---------
+    // --- Section 4: Preset (Actions, Details & Folders, Import & Export, Footer) --
+    // 1. Top Row: Primary Preset Actions
+    const presetActionEls: HTMLElement[] = [];
+    const dirtyNow = typeof session.isDirty === 'function' ? Boolean(session.isDirty(id)) : false;
+    const addPresetActionBtn = <T extends ButtonApi>(
+      btn: T,
+      icon: StudioIconName,
+      label: string,
+      description: string,
+      tooltip?: string,
+      visibleLabel?: string,
+    ): T => {
+      if (visibleLabel !== undefined) {
+        attachIconAndLabelButton(btn, icon, visibleLabel, label, tooltip ?? label);
+      } else {
+        attachIconOnlyButton(btn, icon, label, tooltip ?? label);
+      }
+      this.attachHelp(btn, label, description);
+      presetActionEls.push(btn.element);
+      return btn;
+    };
+
+    if (entry.builtin) {
+      if (!isAdmin) {
+        const roSaveBtn = addPresetActionBtn(
+          pane.addButton({ title: 'Save (built-in, read-only)' }),
+          'save',
+          'Save (built-in, read-only)',
+          'Built-in presets are read-only. Use "Save as…" to keep an editable copy.',
+          'Built-in presets are read-only. Use "Save as…" to keep an editable copy.',
+          'Save',
+        );
+        roSaveBtn.element.classList?.add?.('studio-preset-save-btn');
+        roSaveBtn.on('click', () => {
+          showToast('Built-in presets are read-only. Use "Save as…" to keep a copy.');
+        });
+      } else {
+        const saveTitle = this.formatSaveTitle(id, true);
+        const saveSysBtn = addPresetActionBtn(
+          pane.addButton({ title: saveTitle }),
+          'crown',
+          'Save System Preset',
+          'Overwrite this built-in system preset with your current edits.',
+          saveTitle,
+          dirtyNow ? 'Save System *' : 'Save System',
+        );
+        saveSysBtn.element.classList?.add?.('studio-preset-save-btn');
+        this.saveBtn = saveSysBtn;
+        saveSysBtn.on('click', () => {
+          this.runAdmin(() => {
+            if (typeof session.saveSystemPreset === 'function') {
+              saveSystemPresetAction(session, id);
+            } else {
+              session.save(id);
+              showToast('System preset saved locally (remote sync offline)');
+            }
+          });
+        });
+      }
+    } else {
+      const saveTitle = this.formatSaveTitle(id, false);
+      const saveUserBtn = addPresetActionBtn(
+        pane.addButton({ title: saveTitle }),
+        'save',
+        'Save',
+        'Save changes to this user preset in your browser library.',
+        saveTitle,
+        saveTitle,
+      );
+      saveUserBtn.element.classList?.add?.('studio-preset-save-btn');
+      this.saveBtn = saveUserBtn;
+      saveUserBtn.on('click', () => this.run(() => session.save(id), 'Saved'));
+    }
+
+    const saveAsBtn = addPresetActionBtn(
+      pane.addButton({ title: 'Save as…' }),
+      'file-plus',
+      'Save as…',
+      'Save the current settings as a new user preset under a new name.',
+    );
+    saveAsBtn.on('click', () => this.openSaveAsField(id, `${preset.name} copy`));
+
+    const duplicatePresetBtn = addPresetActionBtn(
+      pane.addButton({ title: 'Duplicate' }),
+      'copy',
+      'Duplicate',
+      'Make a copy of this preset and switch to it.',
+    );
+    duplicatePresetBtn.on('click', () =>
+      this.run(() => this.opts.switchTo(session.saveAs(id, `${preset.name} copy`)), 'Duplicated'),
+    );
+
+    const undo = addPresetActionBtn(
+      pane.addButton({ title: 'Undo' }),
+      'undo-2',
+      'Undo',
+      'Revert the most recent edit to this preset.',
+    );
+    this.undoBtn = undo;
+    undo.disabled = !session.canUndo(id);
+    undo.on('click', () => this.run(() => {
+      session.undo(id);
+    }, 'Undone'));
+
+    const redo = addPresetActionBtn(
+      pane.addButton({ title: 'Redo' }),
+      'redo-2',
+      'Redo',
+      'Reapply the most recently undone edit to this preset.',
+    );
+    this.redoBtn = redo;
+    redo.disabled = !session.canRedo(id);
+    redo.on('click', () => this.run(() => {
+      session.redo(id);
+    }, 'Redone'));
+
+    let delPresetBtn: ButtonApi | null = null;
+    if (!entry.builtin || isAdmin) {
+      const del = addPresetActionBtn(
+        pane.addButton({ title: DELETE_LABEL }),
+        'trash-2',
+        'Delete',
+        'Remove this preset (tap twice within 3 seconds to confirm).',
+      );
+      this.deleteBtn = del;
+      delPresetBtn = del;
+      del.on('click', () => this.onDeleteTap(del, id));
+    }
+
+    let promotePresetBtn: ButtonApi | null = null;
+    if (!entry.builtin && isAdmin) {
+      const promoteBtn = addPresetActionBtn(
+        pane.addButton({ title: 'Promote to System Preset' }),
+        'crown',
+        'Promote to System Preset',
+        'Promote this user preset into a built-in system preset.',
+      );
+      promotePresetBtn = promoteBtn;
+      promoteBtn.on('click', () => this.handlePromoteUserPreset(id));
+    }
+
+    if (doc) {
+      const presetRow = doc.createElement('div');
+      presetRow.className = 'studio-icon-toolbar studio-preset-actions';
+      presetRow.setAttribute('role', 'toolbar');
+      presetRow.setAttribute('aria-label', 'Preset actions');
+      const saveEl = presetActionEls[0]!;
+      if (saveEl && typeof (saveEl as any).before === 'function') {
+        (saveEl as any).before(presetRow);
+      }
+      const undoRedoGroup = this.createBtnGroup(doc, [undo.element, redo.element]);
+      for (const el of [saveEl, saveAsBtn.element, duplicatePresetBtn.element, delPresetBtn?.element, promotePresetBtn?.element]) {
+        (el as any)?.remove?.();
+      }
+      presetRow.append(
+        saveEl,
+        saveAsBtn.element,
+        duplicatePresetBtn.element,
+        undoRedoGroup,
+        ...(delPresetBtn ? [delPresetBtn.element] : []),
+        ...(promotePresetBtn ? [promotePresetBtn.element] : []),
+      );
+      this.wrapInCard(doc, 'preset', 'studio-preset-actions-card', [presetRow]);
+    } else {
+      for (const el of presetActionEls) this.tagSection('preset', el);
+    }
+
+    // 2. Collapsible Folder 1: Preset details & folders (open by default)
+    const presetDetailsFolder = pane.addFolder({ title: 'Preset details & folders', expanded: true });
+    this.sectionFolders.push(presetDetailsFolder);
+    this.tagSection('preset', presetDetailsFolder);
+
     let categoryBinding: any = null;
     let readonlyHintEl: HTMLElement | null = null;
     let subfolderBinding: any = null;
-    if (entry.builtin) {
-      if (!isAdmin) {
-        const subfolder = (typeof session.getSystemPresetSubfolder === 'function'
-          ? session.getSystemPresetSubfolder(id)
-          : entry.subfolder) ?? getSystemSubfolder(id) ?? 'classics';
-        const subfolderLabel = SYSTEM_SUBFOLDER_LABELS[subfolder] ?? 'Built-in';
-        const categoryText = `System Preset (Read-Only) · ${subfolderLabel}`;
-        const categoryHolder = { category: categoryText };
-        categoryBinding = pane.addBinding(categoryHolder, 'category', {
-          label: 'Category',
-          readonly: true,
-        });
-        if (categoryBinding?.element) {
-          categoryBinding.element.classList?.add('studio-category-indicator');
-          categoryBinding.element.setAttribute?.('data-category', categoryText);
+    if (entry.builtin && isAdmin) {
+      const currentSubfolder = (typeof session.getSystemPresetSubfolder === 'function'
+        ? session.getSystemPresetSubfolder(id)
+        : entry.subfolder) ?? getSystemSubfolder(id) ?? 'classics';
+      const subfolderHolder = { subfolder: currentSubfolder };
+      subfolderBinding = pane.addBinding(subfolderHolder, 'subfolder', {
+        label: 'Subfolder',
+        options: SYSTEM_SUBFOLDER_OPTIONS,
+      });
+      const onSelectSubfolder = (chosenSubfolder: string) => {
+        const normalized: SystemSubfolder =
+          chosenSubfolder === 'showcase' || chosenSubfolder === 'flagship' || chosenSubfolder === 'classics'
+            ? chosenSubfolder
+            : 'classics';
+        if (typeof session.setSystemPresetSubfolder === 'function') {
+          setSystemPresetSubfolderAction(session, id, normalized);
+        } else {
+          entry.subfolder = normalized;
+          showToast(`Moved to ${SYSTEM_SUBFOLDER_LABELS[normalized] ?? normalized} locally (remote sync offline)`);
         }
-        this.attachHelp(categoryBinding, 'Category', 'Shows the built-in category and read-only status of this system preset.');
-        this.tagSection('preset', categoryBinding);
-        const hintDoc = this.getDoc();
-        if (hintDoc) {
-          const hint = hintDoc.createElement('div');
-          hint.className = 'studio-readonly-hint';
-          hint.setAttribute('role', 'status');
-          hint.textContent =
-            'Built-in presets are read-only. Slider edits preview live; Favorite and Skip choices save locally. Use Save as… to keep your own editable copy.';
-          if (
-            categoryBinding?.element?.parentElement &&
-            typeof (categoryBinding.element as any).after === 'function'
-          ) {
-            (categoryBinding.element as any).after(hint);
-          } else {
-            this.body.append(hint);
-          }
-          readonlyHintEl = hint;
-          this.tagSection('preset', hint);
-        }
-      } else {
-        const currentSubfolder = (typeof session.getSystemPresetSubfolder === 'function'
-          ? session.getSystemPresetSubfolder(id)
-          : entry.subfolder) ?? getSystemSubfolder(id) ?? 'classics';
-        const subfolderHolder = { subfolder: currentSubfolder };
-        subfolderBinding = pane.addBinding(subfolderHolder, 'subfolder', {
-          label: 'Subfolder',
-          options: SYSTEM_SUBFOLDER_OPTIONS,
-        });
-        const onSelectSubfolder = (chosenSubfolder: string) => {
-          const normalized: SystemSubfolder =
-            chosenSubfolder === 'showcase' || chosenSubfolder === 'flagship' || chosenSubfolder === 'classics'
-              ? chosenSubfolder
-              : 'classics';
-          if (typeof session.setSystemPresetSubfolder === 'function') {
-            setSystemPresetSubfolderAction(session, id, normalized);
-          } else {
-            entry.subfolder = normalized;
-            showToast(`Moved to ${SYSTEM_SUBFOLDER_LABELS[normalized] ?? normalized} locally (remote sync offline)`);
-          }
-          this.refreshPresetDropdown();
-          this.bind(id);
-        };
-        subfolderBinding.on('change', (ev: { value: unknown }) => onSelectSubfolder(String(ev.value)));
-        const subfolderSelectEl = subfolderBinding?.element?.querySelector?.('select') as HTMLSelectElement | null;
-        if (subfolderSelectEl) {
-          subfolderSelectEl.addEventListener?.('change', () => onSelectSubfolder(subfolderSelectEl.value));
-        }
-        this.attachHelp(subfolderBinding, 'Subfolder', 'Moves this system preset between Showcase, Flagship, and Classics folders.');
-        this.tagSection('preset', subfolderBinding);
+        this.refreshPresetDropdown();
+        this.bind(id);
+      };
+      subfolderBinding.on('change', (ev: { value: unknown }) => onSelectSubfolder(String(ev.value)));
+      const subfolderSelectEl = subfolderBinding?.element?.querySelector?.('select') as HTMLSelectElement | null;
+      if (subfolderSelectEl) {
+        subfolderSelectEl.addEventListener?.('change', () => onSelectSubfolder(subfolderSelectEl.value));
       }
+      this.attachHelp(subfolderBinding, 'Subfolder', 'Moves this system preset between Showcase, Flagship, and Classics folders.');
+      this.tagSection('preset', subfolderBinding);
     }
 
     const nameBinding = pane.addBinding(preset as unknown as Record<string, unknown>, 'name', {
@@ -1654,7 +1870,7 @@ export class Studio {
     );
     this.tagSection('preset', nameBinding);
 
-    // Folder controls for user presets (Slice 10.4)
+    // Folder controls for user presets (Slice 10.4): inline beside Folder selector
     let folderBinding: any = null;
     let folderRowEl: HTMLElement | null = null;
     if (!entry.builtin) {
@@ -1704,7 +1920,6 @@ export class Studio {
       this.attachHelp(folderBinding, 'Folder', 'Organize this user preset into a folder or move it back to Unfiled.');
       this.tagSection('preset', folderBinding);
 
-      // Folder management icon toolbar
       const folderBtnElements: HTMLElement[] = [];
       const addFolderBtn = (
         title: string,
@@ -1728,16 +1943,10 @@ export class Studio {
 
       if (folderBtnElements.length > 0 && doc) {
         const folderRow = doc.createElement('div');
-        folderRow.className = 'studio-icon-toolbar studio-folder-actions';
-        if (folderBtnElements[0] && typeof (folderBtnElements[0] as any).before === 'function') {
-          (folderBtnElements[0] as any).before(folderRow);
-        }
-        for (const el of folderBtnElements) {
-          (el as any)?.remove?.();
-        }
-        if (typeof folderRow.append === 'function') {
-          folderRow.append(...folderBtnElements);
-        }
+        folderRow.className = 'studio-inline-action-row studio-folder-row';
+        const folderGroup = this.createBtnGroup(doc, folderBtnElements, 'studio-folder-actions');
+        (folderBinding.element as any)?.remove?.();
+        folderRow.append(folderBinding.element, folderGroup);
         folderRowEl = folderRow;
         this.tagSection('preset', folderRow);
       } else {
@@ -1843,201 +2052,107 @@ export class Studio {
     this.attachHelp(displayBinding, 'Display time', 'How long this preset stays on screen in Timer mode (5–300 s; 0 uses the global timer).');
     this.tagSection('preset', displayBinding);
 
-    // Action icon toolbars inside `.studio-tiles`
-    const presetActionEls: HTMLElement[] = [];
-    const ioActionEls: HTMLElement[] = [];
-    const addTileBtn = <T extends ButtonApi>(
-      targetList: HTMLElement[],
-      btn: T,
-      icon: 'save' | 'crown' | 'file-plus' | 'copy' | 'undo-2' | 'redo-2' | 'trash-2' | 'download' | 'upload' | 'folder-down' | 'folder-up',
-      label: string,
-      description: string,
-      tooltip?: string,
-    ): T => {
-      attachIconOnlyButton(btn, icon, label, tooltip ?? label);
-      this.attachHelp(btn, label, description);
-      targetList.push(btn.element);
-      return btn;
-    };
-
-    if (entry.builtin) {
-      if (!isAdmin) {
-        addTileBtn(
-          presetActionEls,
-          pane.addButton({ title: 'Save (built-in, read-only)' }),
-          'save',
-          'Save (built-in, read-only)',
-          'Built-in presets are read-only. Use "Save as…" to keep an editable copy.',
-        ).on('click', () => {
-          showToast('Built-in presets are read-only. Use "Save as…" to keep a copy.');
-        });
-      } else {
-        const saveTitle = this.formatSaveTitle(id, true);
-        const saveSysBtn = addTileBtn(
-          presetActionEls,
-          pane.addButton({ title: saveTitle }),
-          'crown',
-          'Save System Preset',
-          'Overwrite this built-in system preset with your current edits.',
-          saveTitle,
-        );
-        this.saveBtn = saveSysBtn;
-        saveSysBtn.on('click', () => {
-          this.runAdmin(() => {
-            if (typeof session.saveSystemPreset === 'function') {
-              saveSystemPresetAction(session, id);
-            } else {
-              session.save(id);
-              showToast('System preset saved locally (remote sync offline)');
-            }
-          });
-        });
+    // Compact read-only indicator at bottom of Preset details & folders for built-in presets
+    if (entry.builtin && !isAdmin) {
+      const subfolder = (typeof session.getSystemPresetSubfolder === 'function'
+        ? session.getSystemPresetSubfolder(id)
+        : entry.subfolder) ?? getSystemSubfolder(id) ?? 'classics';
+      const subfolderLabel = SYSTEM_SUBFOLDER_LABELS[subfolder] ?? 'Built-in';
+      const categoryText = `System Preset (Read-Only) · ${subfolderLabel}`;
+      const categoryHolder = { category: categoryText };
+      categoryBinding = pane.addBinding(categoryHolder, 'category', {
+        label: 'Category',
+        readonly: true,
+      });
+      if (categoryBinding?.element) {
+        categoryBinding.element.classList?.add('studio-category-indicator');
+        categoryBinding.element.setAttribute?.('data-category', categoryText);
       }
-    } else {
-      const saveTitle = this.formatSaveTitle(id, false);
-      const saveUserBtn = addTileBtn(
-        presetActionEls,
-        pane.addButton({ title: saveTitle }),
-        'save',
-        'Save',
-        'Save changes to this user preset in your browser library.',
-        saveTitle,
-      );
-      this.saveBtn = saveUserBtn;
-      saveUserBtn.on('click', () => this.run(() => session.save(id), 'Saved'));
+      this.attachHelp(categoryBinding, 'Category', 'Shows the built-in category and read-only status of this system preset.');
+      this.tagSection('preset', categoryBinding);
+      const hintDoc = this.getDoc();
+      if (hintDoc) {
+        const hint = hintDoc.createElement('div');
+        hint.className = 'studio-readonly-hint';
+        hint.setAttribute('role', 'status');
+        hint.textContent =
+          'Built-in presets are read-only. Slider edits preview live; Favorite and Skip choices save locally. Use Save as… to keep your own editable copy.';
+        readonlyHintEl = hint;
+        this.tagSection('preset', hint);
+      }
     }
 
-    addTileBtn(
-      presetActionEls,
-      pane.addButton({ title: 'Save as…' }),
-      'file-plus',
-      'Save as…',
-      'Save the current settings as a new user preset under a new name.',
-    ).on('click', () => this.openSaveAsField(id, `${preset.name} copy`));
+    if (doc) {
+      this.setShortCheckboxLabel(skipBinding, 'Skip cycle', 'Skip in auto-cycle');
+      const presetTagGrid = doc.createElement('div');
+      presetTagGrid.className = 'studio-toggle-grid';
+      (favBinding.element as any)?.remove?.();
+      (skipBinding.element as any)?.remove?.();
+      presetTagGrid.append(favBinding.element, skipBinding.element);
+      this.tagSection('preset', presetTagGrid);
 
-    addTileBtn(
-      presetActionEls,
-      pane.addButton({ title: 'Duplicate' }),
-      'copy',
-      'Duplicate',
-      'Make a copy of this preset and switch to it.',
-    ).on('click', () =>
-      this.run(() => this.opts.switchTo(session.saveAs(id, `${preset.name} copy`)), 'Duplicated'),
-    );
-
-    const undo = addTileBtn(
-      presetActionEls,
-      pane.addButton({ title: 'Undo' }),
-      'undo-2',
-      'Undo',
-      'Revert the most recent edit to this preset.',
-    );
-    this.undoBtn = undo;
-    undo.disabled = !session.canUndo(id);
-    undo.on('click', () => this.run(() => {
-      session.undo(id);
-    }, 'Undone'));
-
-    const redo = addTileBtn(
-      presetActionEls,
-      pane.addButton({ title: 'Redo' }),
-      'redo-2',
-      'Redo',
-      'Reapply the most recently undone edit to this preset.',
-    );
-    this.redoBtn = redo;
-    redo.disabled = !session.canRedo(id);
-    redo.on('click', () => this.run(() => {
-      session.redo(id);
-    }, 'Redone'));
-
-    if (!entry.builtin || isAdmin) {
-      const del = addTileBtn(
-        presetActionEls,
-        pane.addButton({ title: DELETE_LABEL }),
-        'trash-2',
-        'Delete',
-        'Remove this preset (tap twice within 3 seconds to confirm).',
-      );
-      this.deleteBtn = del;
-      del.on('click', () => this.onDeleteTap(del, id));
+      this.mountInFolder(presetDetailsFolder, [
+        subfolderBinding?.element,
+        nameBinding.element,
+        folderRowEl,
+        presetTagGrid,
+        transStyleBinding.element,
+        transSecBinding.element,
+        customBlendBinding.element,
+        blendSecBinding.element,
+        displayBinding.element,
+        categoryBinding?.element,
+        readonlyHintEl,
+      ]);
     }
 
-    if (!entry.builtin && isAdmin) {
-      const promoteBtn = addTileBtn(
-        presetActionEls,
-        pane.addButton({ title: 'Promote to System Preset' }),
-        'crown',
-        'Promote to System Preset',
-        'Promote this user preset into a built-in system preset.',
-      );
-      promoteBtn.on('click', () => this.handlePromoteUserPreset(id));
-    }
+    // 3. Collapsible Folder 2: Import & export (open by default)
+    const ioFolder = pane.addFolder({ title: 'Import & export', expanded: true });
+    this.sectionFolders.push(ioFolder);
+    this.tagSection('preset', ioFolder);
 
-    addTileBtn(
-      ioActionEls,
-      pane.addButton({ title: 'Export .json' }),
-      'download',
-      'Export .json',
-      'Download this preset as a portable JSON file.',
-    ).on('click', () => this.exportFile(id));
+    const exportJsonBtn = pane.addButton({ title: 'Export .json' });
+    attachIconAndLabelButton(exportJsonBtn, 'download', 'JSON', 'Export preset JSON', 'Export .json');
+    this.attachHelp(exportJsonBtn, 'Export .json', 'Download this preset as a portable JSON file.');
+    exportJsonBtn.on('click', () => this.exportFile(id));
+    this.tagSection('preset', exportJsonBtn);
 
-    addTileBtn(
-      ioActionEls,
-      pane.addButton({ title: 'Import .json…' }),
-      'upload',
-      'Import .json…',
-      'Load a preset, palette or look from a .json file.',
-    ).on('click', () => this.importFile());
+    const importJsonBtn = pane.addButton({ title: 'Import .json…' });
+    attachIconAndLabelButton(importJsonBtn, 'upload', 'JSON', 'Import preset JSON', 'Import .json…');
+    this.attachHelp(importJsonBtn, 'Import .json…', 'Load a preset, palette or look from a .json file.');
+    importJsonBtn.on('click', () => this.importFile());
+    this.tagSection('preset', importJsonBtn);
 
-    addTileBtn(
-      ioActionEls,
-      pane.addButton({ title: 'Export library' }),
-      'folder-down',
-      'Export library',
-      'Download all user presets, folders, favorites, and tags in a single backup file.',
-    ).on('click', () => exportLibraryFile(session));
+    const exportLibBtn = pane.addButton({ title: 'Export library' });
+    attachIconAndLabelButton(exportLibBtn, 'folder-down', 'Lib', 'Export entire library', 'Export library');
+    this.attachHelp(exportLibBtn, 'Export library', 'Download all user presets, folders, favorites, and tags in a single backup file.');
+    exportLibBtn.on('click', () => exportLibraryFile(session));
+    this.tagSection('preset', exportLibBtn);
 
-    addTileBtn(
-      ioActionEls,
-      pane.addButton({ title: 'Import library…' }),
-      'folder-up',
-      'Import library…',
-      'Restore or merge presets and folders from a previously exported library file.',
-    ).on('click', () =>
+    const importLibBtn = pane.addButton({ title: 'Import library…' });
+    attachIconAndLabelButton(importLibBtn, 'folder-up', 'Lib', 'Import library', 'Import library…');
+    this.attachHelp(importLibBtn, 'Import library…', 'Restore or merge presets and folders from a previously exported library file.');
+    importLibBtn.on('click', () =>
       importLibraryFromPicker(session, () => {
         this.refreshPresetDropdown();
         this.bind(id);
       }),
     );
+    this.tagSection('preset', importLibBtn);
 
-    let presetTileGrid: HTMLElement | null = null;
     if (doc) {
-      const tileGrid = doc.createElement('div');
-      tileGrid.className = 'studio-tiles';
-      const firstEl = presetActionEls[0] ?? ioActionEls[0];
-      if (firstEl && typeof (firstEl as any).before === 'function') {
-        (firstEl as any).before(tileGrid);
-      }
-
-      const presetRow = doc.createElement('div');
-      presetRow.className = 'studio-icon-toolbar studio-preset-actions';
-      for (const el of presetActionEls) (el as any)?.remove?.();
-      presetRow.append(...presetActionEls);
-
+      const jsonGroup = this.createBtnGroup(doc, [exportJsonBtn.element, importJsonBtn.element]);
+      const libGroup = this.createBtnGroup(doc, [exportLibBtn.element, importLibBtn.element]);
       const ioRow = doc.createElement('div');
-      ioRow.className = 'studio-icon-toolbar studio-io-actions';
-      for (const el of ioActionEls) (el as any)?.remove?.();
-      ioRow.append(...ioActionEls);
-
-      tileGrid.append(presetRow, ioRow);
-      presetTileGrid = tileGrid;
-      this.tagSection('preset', tileGrid);
-    } else {
-      for (const el of [...presetActionEls, ...ioActionEls]) this.tagSection('preset', el);
+      ioRow.className = 'studio-io-actions';
+      ioRow.setAttribute('role', 'toolbar');
+      ioRow.setAttribute('aria-label', 'Import and export');
+      ioRow.append(jsonGroup, libGroup);
+      this.tagSection('preset', ioRow);
+      this.mountInFolder(ioFolder, [ioRow]);
     }
 
-    // --- Frame time -----------------------------------------------------------------
+    // 4. Compact Bottom Footer Row: frame time on left + [👑 Admin] on right
     if (!doc) {
       const diagSep = pane.addBlade({ view: 'separator' });
       this.tagSection('preset', diagSep);
@@ -2046,20 +2161,22 @@ export class Studio {
     const frameTimeBinding = pane.addBinding(this.monitor, 'ms', {
       label: `Frame time ms (60 fps ≤ ${FRAME_BUDGET_MS})`,
       readonly: true,
-      format: (v: number) => v.toFixed(1),
+      format: (v: number) => `${v.toFixed(1)} ms`,
     });
     this.frameTimeBinding = frameTimeBinding;
     this.attachHelp(frameTimeBinding, 'Frame time', `How long each frame takes to draw, in milliseconds. At or below ${FRAME_BUDGET_MS} ms keeps 60 frames per second.`);
     this.tagSection('preset', frameTimeBinding);
 
-    // --- Administrator Mode Access (Slice 11.4) -------------------------------------
     if (!doc) {
       const adminSep = pane.addBlade({ view: 'separator' });
       this.tagSection('preset', adminSep);
     }
     const adminActionTitle = getAdminActionLabel(isAdmin);
     const adminBtn = pane.addButton({ title: adminActionTitle });
-    attachButtonIcon(adminBtn, 'crown', isAdmin);
+    attachIconAndLabelButton(adminBtn, 'crown', isAdmin ? 'Exit Admin' : 'Admin', adminActionTitle, adminActionTitle);
+    if (isAdmin) {
+      adminBtn.element.classList?.add?.('studio-admin-active');
+    }
     adminBtn.on('click', () => {
       if (this.isAdmin()) {
         adminLogout(this.adminGateway);
@@ -2077,37 +2194,15 @@ export class Studio {
     this.tagSection('preset', adminBtn);
 
     if (doc) {
-      this.setShortCheckboxLabel(skipBinding, 'Skip cycle', 'Skip in auto-cycle');
-      const presetTagGrid = doc.createElement('div');
-      presetTagGrid.className = 'studio-toggle-grid';
-      if (favBinding.element && typeof (favBinding.element as any).before === 'function') {
-        (favBinding.element as any).before(presetTagGrid);
+      const footerRow = doc.createElement('div');
+      footerRow.className = 'studio-preset-footer-row';
+      if (frameTimeBinding.element && typeof (frameTimeBinding.element as any).before === 'function') {
+        (frameTimeBinding.element as any).before(footerRow);
       }
-      (favBinding.element as any)?.remove?.();
-      (skipBinding.element as any)?.remove?.();
-      presetTagGrid.append(favBinding.element, skipBinding.element);
-
-      this.wrapInCard(doc, 'preset', 'studio-preset-details-card', [
-        categoryBinding?.element,
-        readonlyHintEl,
-        subfolderBinding?.element,
-        nameBinding.element,
-        folderBinding?.element,
-        folderRowEl,
-        presetTagGrid,
-        transStyleBinding.element,
-        transSecBinding.element,
-        customBlendBinding.element,
-        blendSecBinding.element,
-        displayBinding.element,
-      ]);
-      if (presetTileGrid) {
-        this.wrapInCard(doc, 'preset', 'studio-preset-actions-card', [presetTileGrid]);
-      }
-      this.wrapInCard(doc, 'preset', 'studio-preset-diag-card', [
-        frameTimeBinding.element,
-        adminBtn.element,
-      ]);
+      (frameTimeBinding.element as any)?.remove?.();
+      (adminBtn.element as any)?.remove?.();
+      footerRow.append(frameTimeBinding.element, adminBtn.element);
+      this.tagSection('preset', footerRow);
     }
 
     this.applyActiveSection();
@@ -2116,9 +2211,9 @@ export class Studio {
   }
 
   /** Pick one numeric setting, then add, edit or remove its audio link. */
-  private bindLinkEditor(pane: Pane, id: string, preset: Preset): HTMLElement[] {
+  private bindLinkEditor(pane: Pane, id: string, preset: Preset): { els: HTMLElement[]; addBtn?: ButtonApi } {
     const targets = linkTargets(preset);
-    if (targets.length === 0) return [];
+    if (targets.length === 0) return { els: [] };
     const doc = this.getDoc();
     if (!doc) this.tagSection('react', pane.addBlade({ view: 'separator' }));
     if (!targets.some((t) => t.key === this.linkTarget)) this.linkTarget = targets[0]!.key;
@@ -2147,7 +2242,7 @@ export class Studio {
       this.attachHelp(addLinkBtn, 'Add audio link', 'Make the chosen setting follow the music or a slow wave (LFO).');
       this.tagSection('react', addLinkBtn);
       els.push(addLinkBtn.element);
-      return els;
+      return { els, addBtn: addLinkBtn };
     }
     const link = setting.link;
     const onEdit = () => {
@@ -2200,7 +2295,7 @@ export class Studio {
     this.attachHelp(removeLinkBtn, 'Remove audio link', 'Disconnect the audio or LFO link from this setting.');
     this.tagSection('react', removeLinkBtn);
     els.push(removeLinkBtn.element);
-    return els;
+    return { els };
   }
 
   /**
@@ -2217,6 +2312,11 @@ export class Studio {
     const live = () => session.sceneOf(id).setWarpOps(readWarpOps(preset));
     const doc = this.getDoc();
     if (!doc) this.tagSection('look', pane.addBlade({ view: 'separator' }));
+
+    const warpFieldFolder = pane.addFolder({ title: 'Warp Field', expanded: true });
+    this.sectionFolders.push(warpFieldFolder);
+    this.tagSection('look', warpFieldFolder);
+
     const list = preset.warp ?? [];
     if (this.warpIndex >= list.length) this.warpIndex = Math.max(0, list.length - 1);
     let warpPickBinding: any = null;
@@ -2235,7 +2335,6 @@ export class Studio {
     }
     let newWarpTypeBinding: any = null;
     let addWarpBtn: ButtonApi | null = null;
-    let addWarpRowEl: HTMLElement | null = null;
     if (list.length < WARP_OP_MAX) {
       const typeBox = { type: this.warpAddType as string };
       newWarpTypeBinding = pane.addBinding(typeBox, 'type', { label: 'New warp operator', options: warpTypeOptions() });
@@ -2243,6 +2342,7 @@ export class Studio {
         if (isWarpOpType(ev.value)) this.warpAddType = ev.value;
       });
       this.attachHelp(newWarpTypeBinding, 'New warp operator', 'Choose the warp operator effect type to add to the stack.');
+      this.tagSection('look', newWarpTypeBinding);
       addWarpBtn = pane.addButton({ title: 'Add warp operator' });
       addWarpBtn.on('click', () => {
         session.commit(id);
@@ -2254,28 +2354,13 @@ export class Studio {
       });
       attachIconOnlyButton(addWarpBtn, 'plus', 'Add warp operator', 'Append the chosen warp operator to the warp field stack');
       this.attachHelp(addWarpBtn, 'Add warp operator', 'Append the chosen warp operator to the preset’s warp field stack.');
-
-      if (doc && newWarpTypeBinding?.element) {
-        const addWarpRow = doc.createElement('div');
-        addWarpRow.className = 'studio-inline-action-row studio-add-warp-row';
-        if (typeof (newWarpTypeBinding.element as any).before === 'function') {
-          (newWarpTypeBinding.element as any).before(addWarpRow);
-        }
-        (newWarpTypeBinding.element as any)?.remove?.();
-        (addWarpBtn.element as any)?.remove?.();
-        addWarpRow.append(newWarpTypeBinding.element, addWarpBtn.element);
-        addWarpRowEl = addWarpRow;
-        this.tagSection('look', addWarpRow);
-      } else {
-        this.tagSection('look', newWarpTypeBinding);
-        this.tagSection('look', addWarpBtn);
-      }
+      this.tagSection('look', addWarpBtn);
     }
     const op = list[this.warpIndex];
     let opTypeBinding: any = null;
     let opEnabledBinding: any = null;
+    let warpFolders: Array<{ expanded: boolean }> = [];
     let removeWarpBtn: ButtonApi | null = null;
-    let warpActionsBarEl: HTMLElement | null = null;
     if (op) {
       const onEdit = () => {
         session.commit(id);
@@ -2300,7 +2385,7 @@ export class Studio {
       });
       this.attachHelp(opEnabledBinding, 'Operator on', 'Enable or bypass this warp operator without removing it from the stack.');
       this.tagSection('look', opEnabledBinding);
-      const warpFolders = this.bindSection(
+      warpFolders = this.bindSection(
         pane,
         `Warp operator ${this.warpIndex + 1}: ${WARP_OP_LABELS[op.type]}`,
         warpOpSpecs(op.type),
@@ -2320,29 +2405,41 @@ export class Studio {
       });
       attachIconOnlyButton(removeWarpBtn, 'trash-2', 'Remove warp operator', 'Delete the selected warp operator from the stack');
       this.attachHelp(removeWarpBtn, 'Remove warp operator', 'Delete the selected warp operator from the stack.');
-    }
-
-    if (doc && removeWarpBtn?.element) {
-      const warpActionsBar = doc.createElement('div');
-      warpActionsBar.className = 'studio-icon-toolbar studio-warp-actions';
-      if (typeof (removeWarpBtn.element as any).before === 'function') {
-        (removeWarpBtn.element as any).before(warpActionsBar);
-      }
-      (removeWarpBtn.element as any)?.remove?.();
-      warpActionsBar.append(removeWarpBtn.element);
-      warpActionsBarEl = warpActionsBar;
-      this.tagSection('look', warpActionsBar);
-    } else if (removeWarpBtn) {
       this.tagSection('look', removeWarpBtn);
     }
 
-    this.wrapInCard(doc, 'look', 'studio-warp-card', [
-      warpPickBinding?.element,
-      addWarpRowEl,
-      opTypeBinding?.element,
-      opEnabledBinding?.element,
-      warpActionsBarEl,
-    ]);
+    if (doc) {
+      let warpPickRowEl: HTMLElement | null = warpPickBinding?.element ?? null;
+      let addWarpRowEl: HTMLElement | null = null;
+      if (newWarpTypeBinding?.element && addWarpBtn?.element) {
+        const addWarpRow = doc.createElement('div');
+        addWarpRow.className = 'studio-inline-action-row studio-add-warp-row';
+        const warpBtnGroup = this.createBtnGroup(
+          doc,
+          removeWarpBtn ? [addWarpBtn.element, removeWarpBtn.element] : [addWarpBtn.element],
+        );
+        (newWarpTypeBinding.element as any)?.remove?.();
+        addWarpRow.append(newWarpTypeBinding.element, warpBtnGroup);
+        addWarpRowEl = addWarpRow;
+        this.tagSection('look', addWarpRow);
+      } else if (removeWarpBtn?.element && warpPickBinding?.element) {
+        const warpPickRow = doc.createElement('div');
+        warpPickRow.className = 'studio-inline-action-row studio-warp-pick-row';
+        const removeGroup = this.createBtnGroup(doc, [removeWarpBtn.element]);
+        (warpPickBinding.element as any)?.remove?.();
+        warpPickRow.append(warpPickBinding.element, removeGroup);
+        warpPickRowEl = warpPickRow;
+        this.tagSection('look', warpPickRow);
+      }
+
+      this.mountInFolder(warpFieldFolder, [
+        warpPickRowEl,
+        addWarpRowEl,
+        opTypeBinding?.element,
+        opEnabledBinding?.element,
+        (warpFolders[0] as any)?.element,
+      ]);
+    }
   }
 
   /**
@@ -2354,6 +2451,9 @@ export class Studio {
     const session = this.opts.session;
     const doc = this.getDoc();
     if (!doc) this.tagSection('react', pane.addBlade({ view: 'separator' }));
+    const reactionsFolder = pane.addFolder({ title: 'Reactions', expanded: false });
+    this.sectionFolders.push(reactionsFolder);
+    this.tagSection('react', reactionsFolder);
     const els: HTMLElement[] = [];
     const styleBox = { style: preset.reactionStyle ?? REACTION_STYLE_GLOBAL };
     const reactionStyleBinding = pane.addBinding(styleBox, 'style', {
@@ -2402,7 +2502,7 @@ export class Studio {
     }
     const reaction = list[this.reactionIndex];
     if (!reaction) {
-      this.wrapInCard(doc, 'react', 'studio-react-card', els);
+      if (doc) this.mountInFolder(reactionsFolder, els);
       return;
     }
 
@@ -2477,13 +2577,13 @@ export class Studio {
     this.attachHelp(removeReactionBtn, 'Remove reaction', 'Delete the selected reaction rule from this preset.');
     this.tagSection('react', removeReactionBtn);
     els.push(removeReactionBtn.element);
-    this.wrapInCard(doc, 'react', 'studio-react-card', els);
+    if (doc) this.mountInFolder(reactionsFolder, els);
   }
 
   /** Morph the setting picked in the link editor: it swings between its value and a second value (slice E-c). */
-  private bindMorphEditor(pane: Pane, id: string, preset: Preset): HTMLElement[] {
+  private bindMorphEditor(pane: Pane, id: string, preset: Preset): { els: HTMLElement[]; addBtn?: ButtonApi } {
     const target = linkTargets(preset).find((t) => t.key === this.linkTarget);
-    if (!target || (target.spec.type !== 'float' && target.spec.type !== 'int')) return [];
+    if (!target || (target.spec.type !== 'float' && target.spec.type !== 'int')) return { els: [] };
     const { spec, setting } = target;
     const session = this.opts.session;
     const onEdit = () => {
@@ -2499,7 +2599,7 @@ export class Studio {
       });
       this.attachHelp(addMorphBtn, 'Add morph', 'Swing the chosen setting back and forth between its value and a second value.');
       this.tagSection('react', addMorphBtn);
-      return [addMorphBtn.element];
+      return { els: [addMorphBtn.element], addBtn: addMorphBtn };
     }
     const morph = setting.morph;
     const morphToBinding = pane.addBinding(morph as unknown as Record<string, unknown>, 'to', {
@@ -2528,7 +2628,7 @@ export class Studio {
     });
     this.attachHelp(removeMorphBtn, 'Remove morph', 'Stop morphing this setting and keep its base value.');
     this.tagSection('react', removeMorphBtn);
-    return [morphToBinding.element, morphRateBinding.element, removeMorphBtn.element];
+    return { els: [morphToBinding.element, morphRateBinding.element, removeMorphBtn.element] };
   }
 
   private bindActiveLinksOverview(pane: Pane, id: string, preset: Preset): void {
@@ -3158,10 +3258,13 @@ export class Studio {
       this.presetTabBtn.setAttribute?.('aria-label', dirty ? 'Preset (unsaved changes)' : 'Preset');
     }
     if (this.saveBtn && !(entry.builtin && !this.isAdmin())) {
-      const nextTitle = this.formatSaveTitle(this.id, entry.builtin && this.isAdmin());
+      const isSystemAdmin = entry.builtin && this.isAdmin();
+      const nextTitle = this.formatSaveTitle(this.id, isSystemAdmin);
       if (this.saveBtn.title !== nextTitle) {
         this.saveBtn.title = nextTitle;
       }
+      const visibleSaveLabel = isSystemAdmin ? (dirty ? 'Save System *' : 'Save System') : nextTitle;
+      updateButtonVisibleLabel(this.saveBtn, visibleSaveLabel);
       const saveBtnEl = (this.saveBtn.element.querySelector?.('.tp-btnv_b') as HTMLElement | null) ?? this.saveBtn.element;
       saveBtnEl?.setAttribute?.('aria-label', nextTitle);
       saveBtnEl?.setAttribute?.('title', nextTitle);

@@ -66,6 +66,7 @@ import {
   createStudioIconSvg,
   attachButtonIcon,
   attachIconOnlyButton,
+  attachIconAndLabelButton,
 } from './adminControls';
 import { PresetSession } from '../presets/session';
 
@@ -4611,13 +4612,15 @@ describe('Slice 26.2: Studio helper bar and Tweakpane admin buttons replace emoj
       expect(btn.title).not.toContain('⚠️');
     }
 
-    // Standard user mode: Admin Access button has no crown SVG
+    // Standard user mode: compact [👑 Admin] button shows crown SVG without active admin highlight
     const standard = setupTest({ admin: false });
     standard.studio.bind('crown');
     const standardPane = standard.getPane();
     const adminAccessBtn = standardPane.buttons.find((b: any) => b.title === ADMIN_ACCESS_LABEL);
     expect(adminAccessBtn).toBeDefined();
-    expect(adminAccessBtn.element.querySelector('.ui-icon')).toBeNull();
+    expect(adminAccessBtn.element.classList.contains('studio-icon-label')).toBe(true);
+    expect(adminAccessBtn.element.classList.contains('studio-admin-active')).toBe(false);
+    expect(adminAccessBtn.element.querySelector('.ui-icon')?.getAttribute('data-icon')).toBe('crown');
 
     expect(session).toBeDefined();
   });
@@ -5811,7 +5814,7 @@ describe('Stage 33 Slice 33.1: Compact Studio Consolidation, Quick-Switch Sectio
     studio.bind('user-33');
     const pane = getPane();
 
-    const expectedIcons: Array<[string, string]> = [
+    const expectedIconOnly: Array<[string, string]> = [
       ['Expand All', 'chevrons-up-down'],
       ['Collapse All', 'chevrons-down-up'],
       ['Randomize this layer', 'shuffle'],
@@ -5822,22 +5825,18 @@ describe('Stage 33 Slice 33.1: Compact Studio Consolidation, Quick-Switch Sectio
       ['Add this layer', 'plus'],
       ['Add warp operator', 'plus'],
       ['Remove warp operator', 'trash-2'],
+      ['Mashup: use that look on these layers', 'move-vertical'],
       ['Add folder', 'folder-plus'],
       ['Rename folder', 'pencil'],
       ['Delete folder', 'trash-2'],
-      ['Save', 'save'],
       ['Save as…', 'file-plus'],
       ['Duplicate', 'copy'],
       ['Undo', 'undo-2'],
       ['Redo', 'redo-2'],
       ['Delete', 'trash-2'],
-      ['Export .json', 'download'],
-      ['Import .json…', 'upload'],
-      ['Export library', 'folder-down'],
-      ['Import library…', 'folder-up'],
     ];
 
-    for (const [btnTitle, iconName] of expectedIcons) {
+    for (const [btnTitle, iconName] of expectedIconOnly) {
       const btn = pane.buttons.find((b: any) => b.title === btnTitle);
       expect(btn, `missing button "${btnTitle}"`).toBeDefined();
       expect(btn.element.classList.contains('studio-icon-only')).toBe(true);
@@ -5858,6 +5857,36 @@ describe('Stage 33 Slice 33.1: Compact Studio Consolidation, Quick-Switch Sectio
       expect(svg.getAttribute('stroke-linejoin')).toBe('round');
 
       // Helper bar updates on hover
+      btn.element.dispatchEvent({ type: 'mouseenter' });
+      expect(studio.helperBar.textContent).not.toBe(STUDIO_HELPER_IDLE_TEXT);
+      btn.element.dispatchEvent({ type: 'mouseleave' });
+    }
+
+    const expectedIconAndLabel: Array<[string, string, string]> = [
+      ['Randomize (within safe ranges)', 'shuffle', 'Random'],
+      ['Mutate (±10%)', 'sparkles', '±10%'],
+      ['Save', 'save', 'Save'],
+      ['Export .json', 'download', 'JSON'],
+      ['Import .json…', 'upload', 'JSON'],
+      ['Export library', 'folder-down', 'Lib'],
+      ['Import library…', 'folder-up', 'Lib'],
+      ['Admin Access', 'crown', 'Admin'],
+    ];
+
+    for (const [btnTitle, iconName, visibleLabel] of expectedIconAndLabel) {
+      const btn = pane.buttons.find((b: any) => b.title === btnTitle);
+      expect(btn, `missing icon+label button "${btnTitle}"`).toBeDefined();
+      expect(btn.element.classList.contains('studio-icon-label')).toBe(true);
+      expect(btn.element.classList.contains('studio-icon-only')).toBe(false);
+      const btnEl = btn.element.querySelector('.tp-btnv_b')!;
+      expect(btnEl.classList.contains('studio-icon-btn')).toBe(true);
+      expect(btnEl.textContent).toBe(visibleLabel);
+      expect(btnEl.getAttribute('aria-label')).toBeTruthy();
+      expect(btnEl.getAttribute('title')).toBeTruthy();
+      const svg = btnEl.querySelector('.ui-icon')!;
+      expect(svg, `missing svg on "${btnTitle}"`).not.toBeNull();
+      expect(svg.getAttribute('data-icon')).toBe(iconName);
+
       btn.element.dispatchEvent({ type: 'mouseenter' });
       expect(studio.helperBar.textContent).not.toBe(STUDIO_HELPER_IDLE_TEXT);
       btn.element.dispatchEvent({ type: 'mouseleave' });
@@ -6048,28 +6077,33 @@ describe('Stage 33 Slice 33.1: Compact Studio Consolidation, Quick-Switch Sectio
     expect(appCss).toMatch(/\.studio-readonly-hint\s*\{[^}]*padding:\s*4px\s+8px;[^}]*font-size:\s*11px;[^}]*line-height:\s*1\.3;/);
   });
 
-  it('wraps New warp operator + Add warp operator inside .studio-inline-action-row on Look tab', () => {
+  it('wraps New warp operator + joined [Add | Remove] warp operator inside .studio-inline-action-row inside Warp Field folder on Look tab', () => {
     const { container, studio, getPane } = setupConsolidatedStudio();
     studio.bind('user-33');
     studio.setActiveSection('look');
     const pane = getPane();
+
+    const warpFieldFolder = pane.folders.find((f: any) => f.options?.title === 'Warp Field')!.folder;
+    expect(warpFieldFolder.expanded).toBe(true);
+    expect(warpFieldFolder.element.getAttribute('data-studio-section')).toBe('look');
 
     const addWarpRow = container.querySelector('.studio-add-warp-row');
     expect(addWarpRow).not.toBeNull();
     expect(addWarpRow!.classList.contains('studio-inline-action-row')).toBe(true);
     expect(addWarpRow!.getAttribute('data-studio-section')).toBe('look');
     expect(addWarpRow!.classList.contains('studio-section-hidden')).toBe(false);
+    expect(warpFieldFolder.element.contains(addWarpRow)).toBe(true);
 
     const newWarpBinding = pane.bindings.find((b: any) => b.options?.label === 'New warp operator')!;
     const addWarpBtn = pane.buttons.find((b: any) => b.title === 'Add warp operator')!;
-    expect(addWarpRow!.children).toEqual([newWarpBinding.element, addWarpBtn.element]);
-
-    const removeWarpBar = container.querySelector('.studio-warp-actions');
-    expect(removeWarpBar).not.toBeNull();
-    expect(removeWarpBar!.classList.contains('studio-icon-toolbar')).toBe(true);
-    expect(removeWarpBar!.getAttribute('data-studio-section')).toBe('look');
     const removeWarpBtn = pane.buttons.find((b: any) => b.title === 'Remove warp operator')!;
-    expect(removeWarpBar!.children).toContain(removeWarpBtn.element);
+    const warpBtnGroup = addWarpRow!.children[1]!;
+    expect(warpBtnGroup.classList.contains('studio-btn-group')).toBe(true);
+    expect(addWarpRow!.children).toEqual([newWarpBinding.element, warpBtnGroup]);
+    expect(warpBtnGroup.children).toEqual([addWarpBtn.element, removeWarpBtn.element]);
+
+    // No giant full-width trash bar
+    expect(container.querySelector('.studio-warp-actions')).toBeNull();
   });
 
   it('keeps Preset tab dirty dot hidden on initial open of unmodified built-in preset (including after timer ticks) and shows it only after edits', () => {
@@ -6178,7 +6212,7 @@ describe('Stage 33 Slice 33.1: Compact Studio Consolidation, Quick-Switch Sectio
     expect(layerCard!.classList.contains('studio-card')).toBe(true);
     expect(layerCard!.getAttribute('data-studio-section')).toBe('layers');
 
-    // 3. Inline Row 1: [Layer dropdown] [Duplicate] [Up] [Down] [Delete]
+    // 3. Inline Row 1: [Layer dropdown] [Duplicate] [Up|Down] [Delete]
     const headerRow = layerCard!.querySelector('.studio-layer-header-row');
     expect(headerRow).not.toBeNull();
     expect(headerRow!.classList.contains('studio-inline-action-row')).toBe(true);
@@ -6187,11 +6221,13 @@ describe('Stage 33 Slice 33.1: Compact Studio Consolidation, Quick-Switch Sectio
     const upBtn = activePane.buttons.find((b: any) => b.title === 'Move layer up')!;
     const downBtn = activePane.buttons.find((b: any) => b.title === 'Move layer down')!;
     const removeBtn = activePane.buttons.find((b: any) => b.title === 'Remove layer')!;
+    const moveGroup = headerRow!.children[2]!;
+    expect(moveGroup.classList.contains('studio-btn-group')).toBe(true);
+    expect(moveGroup.children).toEqual([upBtn.element, downBtn.element]);
     expect(headerRow!.children).toEqual([
       layerSelectBinding.element,
       dupBtn.element,
-      upBtn.element,
-      downBtn.element,
+      moveGroup,
       removeBtn.element,
     ]);
     expect(layerSelectBinding.element.querySelector('select')?.getAttribute('aria-label')).toBe('Selected layer');
@@ -6228,13 +6264,15 @@ describe('Stage 33 Slice 33.1: Compact Studio Consolidation, Quick-Switch Sectio
     expect(addRow!.children).toEqual([addTypeBinding.element, addLayerBtn.element, varyLayerBtn.element]);
     expect(addTypeBinding.element.querySelector('select')?.getAttribute('aria-label')).toBe('Add layer type');
 
-    // 7. Cohesive .studio-card containers on Look, React, and Preset tabs
-    expect(container.querySelector('.studio-warp-card')?.getAttribute('data-studio-section')).toBe('look');
+    // 7. Cohesive collapsible folders & .studio-card containers on Look, React, and Preset tabs
+    expect(activePane.folders.find((f: any) => f.options?.title === 'Warp Field')?.folder.element.getAttribute('data-studio-section')).toBe('look');
     expect(container.querySelector('.studio-vary-card')?.getAttribute('data-studio-section')).toBe('look');
-    expect(container.querySelectorAll('.studio-react-card')).toHaveLength(2);
-    expect(container.querySelector('.studio-preset-details-card')?.getAttribute('data-studio-section')).toBe('preset');
+    expect(activePane.folders.find((f: any) => f.options?.title === 'Audio Links & Morphs')?.folder.element.getAttribute('data-studio-section')).toBe('react');
+    expect(activePane.folders.find((f: any) => f.options?.title === 'Reactions')?.folder.element.getAttribute('data-studio-section')).toBe('react');
     expect(container.querySelector('.studio-preset-actions-card')?.getAttribute('data-studio-section')).toBe('preset');
-    expect(container.querySelector('.studio-preset-diag-card')?.getAttribute('data-studio-section')).toBe('preset');
+    expect(activePane.folders.find((f: any) => f.options?.title === 'Preset details & folders')?.folder.element.getAttribute('data-studio-section')).toBe('preset');
+    expect(activePane.folders.find((f: any) => f.options?.title === 'Import & export')?.folder.element.getAttribute('data-studio-section')).toBe('preset');
+    expect(container.querySelector('.studio-preset-footer-row')?.getAttribute('data-studio-section')).toBe('preset');
 
     // CSS rules for framed cards, folder borders, hidden inline row labels, toggle grid, and modified-dot alignment
     expect(styleCss).toMatch(/\.studio-preset-anchor\s*\{[^}]*padding:\s*10px\s+10px\s+8px;[^}]*border-bottom:\s*1px\s+solid\s+var\(--line\)/);
@@ -6248,5 +6286,150 @@ describe('Stage 33 Slice 33.1: Compact Studio Consolidation, Quick-Switch Sectio
     expect(styleCss).toMatch(/\.studio\s+\.studio-changed\s+\.tp-lblv_l::before\s*\{[^}]*position:\s*absolute;/);
     expect(appCss).toMatch(/\.studio\s+\.tp-lblv_l\s*\{[^}]*justify-content:\s*flex-start;[^}]*padding-left:\s*10px;/);
     expect(pane).toBeDefined();
+  });
+
+  it('Slice 33.6: achieves full 4-tab mockup parity, joined .studio-btn-group pairs, collapsible folders across all 4 tabs, and CSS polish', async () => {
+    const fsModule = 'node:fs';
+    const { readFileSync } = await import(/* @vite-ignore */ fsModule);
+    const styleCss: string = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+    const appCss: string = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
+
+    // 1. attachIconAndLabelButton unit behavior
+    const standalone = createMockElement('button');
+    attachIconAndLabelButton(standalone, 'save', 'Save', 'Save preset', 'Save preset tooltip');
+    expect(standalone.classList.contains('studio-icon-label')).toBe(true);
+    expect(standalone.classList.contains('studio-icon-only')).toBe(false);
+    expect(standalone.classList.contains('studio-icon-btn')).toBe(true);
+    expect(standalone.textContent).toBe('Save');
+    expect(standalone.getAttribute('aria-label')).toBe('Save preset');
+    expect(standalone.getAttribute('title')).toBe('Save preset tooltip');
+    expect(standalone.querySelector('.ui-icon')?.getAttribute('data-icon')).toBe('save');
+
+    // 2. Bind custom preset (user-33) and verify all 4 tabs & 6 joined .studio-btn-group instances
+    const { container, studio, getPane } = setupConsolidatedStudio();
+    studio.bind('user-33');
+    const pane = getPane();
+
+    // Group 1: Expand All | Collapse All
+    const foldActions = container.querySelector('.studio-section-fold-actions')!;
+    expect(foldActions.classList.contains('studio-btn-group')).toBe(true);
+    expect(foldActions.children).toHaveLength(2);
+
+    // Group 2: Move layer Up | Down
+    const moveGroup = container.querySelector('.studio-layer-header-row')!.querySelector('.studio-btn-group')!;
+    expect(moveGroup).not.toBeNull();
+    expect(moveGroup.children).toHaveLength(2);
+
+    // Preset Tab: Top Action Row with Save (flex: 1.8) + joined [Undo | Redo]
+    const presetActionsRow = container.querySelector('.studio-preset-actions')!;
+    expect(presetActionsRow).not.toBeNull();
+    const saveBtnEl = presetActionsRow.querySelector('.studio-preset-save-btn')!;
+    expect(saveBtnEl).not.toBeNull();
+    expect(saveBtnEl.classList.contains('studio-icon-label')).toBe(true);
+    expect(saveBtnEl.querySelector('.tp-btnv_b')?.textContent).toBe('Save');
+    const undoRedoGroup = presetActionsRow.querySelector('.studio-btn-group')!;
+    expect(undoRedoGroup).not.toBeNull();
+    expect(undoRedoGroup.children.map((c) => c.querySelector('.ui-icon')?.getAttribute('data-icon'))).toEqual(['undo-2', 'redo-2']);
+
+    // Preset Tab: Collapsible Folder 1 — Preset details & folders (open by default) with inline Folder + [Add | Rename | Delete]
+    const detailsFolder = pane.folders.find((f: any) => f.options?.title === 'Preset details & folders')!.folder;
+    expect(detailsFolder.expanded).toBe(true);
+    const folderRow = detailsFolder.element.querySelector('.studio-folder-row')!;
+    expect(folderRow).not.toBeNull();
+    expect(folderRow.classList.contains('studio-inline-action-row')).toBe(true);
+    const folderGroup = folderRow.querySelector('.studio-folder-actions')!;
+    expect(folderGroup).not.toBeNull();
+    expect(folderGroup.classList.contains('studio-btn-group')).toBe(true);
+    expect(folderGroup.children).toHaveLength(3);
+    expect(detailsFolder.element.querySelector('.studio-toggle-grid')).not.toBeNull();
+
+    // Preset Tab: Collapsible Folder 2 — Import & export (open by default) with [↓ JSON | ↑ JSON] + [↓ Lib | ↑ Lib]
+    const ioFolder = pane.folders.find((f: any) => f.options?.title === 'Import & export')!.folder;
+    expect(ioFolder.expanded).toBe(true);
+    const ioRow = ioFolder.element.querySelector('.studio-io-actions')!;
+    expect(ioRow).not.toBeNull();
+    const ioGroups = ioRow.querySelectorAll('.studio-btn-group');
+    expect(ioGroups).toHaveLength(2);
+    expect(ioGroups[0]!.children.map((c: any) => c.querySelector('.tp-btnv_b')?.textContent)).toEqual(['JSON', 'JSON']);
+    expect(ioGroups[1]!.children.map((c: any) => c.querySelector('.tp-btnv_b')?.textContent)).toEqual(['Lib', 'Lib']);
+
+    // Preset Tab: Compact Footer Row (frame time on left + [👑 Admin] on right), studio.footer === null
+    expect(studio.footer).toBeNull();
+    const footerRow = container.querySelector('.studio-preset-footer-row')!;
+    expect(footerRow).not.toBeNull();
+    expect(footerRow.children).toHaveLength(2);
+    const adminBtnEl = footerRow.children[1]!;
+    expect(adminBtnEl.classList.contains('studio-icon-label')).toBe(true);
+    expect(adminBtnEl.querySelector('.ui-icon')?.getAttribute('data-icon')).toBe('crown');
+    expect(adminBtnEl.querySelector('.tp-btnv_b')?.textContent).toBe('Admin');
+
+    // Look Tab: Feedback and post + Warp Field (open by default, joined [+ | 🗑]) + Vary & Mashup card
+    const feedbackFolder = pane.folders.find((f: any) => f.options?.title === 'Feedback and post')!.folder;
+    const warpFieldFolder = pane.folders.find((f: any) => f.options?.title === 'Warp Field')!.folder;
+    expect(feedbackFolder).toBeDefined();
+    expect(warpFieldFolder.expanded).toBe(true);
+    const warpGroup = warpFieldFolder.element.querySelector('.studio-add-warp-row')!.querySelector('.studio-btn-group')!;
+    expect(warpGroup.children).toHaveLength(2);
+
+    const varyCard = container.querySelector('.studio-vary-card')!;
+    expect(varyCard.querySelector('.studio-vary-header')!.querySelector('.studio-card-title')?.textContent).toBe('Vary & Mashup');
+    const varyBtns = varyCard.querySelector('.studio-vary-actions')!.querySelectorAll('.studio-icon-label');
+    expect(varyBtns).toHaveLength(2);
+    expect(varyBtns[0]!.querySelector('.tp-btnv_b')?.textContent).toBe('Random');
+    expect(varyBtns[1]!.querySelector('.tp-btnv_b')?.textContent).toBe('±10%');
+    expect(varyCard.querySelector('.studio-mashup-row')).not.toBeNull();
+
+    // React Tab: ⚡ Active Links + Audio Links & Morphs (open by default, side-by-side Add audio link / Add morph) + Reactions + Global Director
+    const activeLinksFolder = pane.folders.find((f: any) => f.options?.title === '⚡ Active Links')!.folder;
+    const audioLinksFolder = pane.folders.find((f: any) => f.options?.title === 'Audio Links & Morphs')!.folder;
+    const reactionsFolder = pane.folders.find((f: any) => f.options?.title === 'Reactions')!.folder;
+    const directorFolder = pane.folders.find((f: any) => f.options?.title === 'Global Director')!.folder;
+    expect(activeLinksFolder).toBeDefined();
+    expect(audioLinksFolder.expanded).toBe(true);
+    expect(reactionsFolder).toBeDefined();
+    expect(directorFolder).toBeDefined();
+    const reactPair = audioLinksFolder.element.querySelector('.studio-action-pair')!;
+    expect(reactPair).not.toBeNull();
+    expect(reactPair.children).toHaveLength(2);
+
+    // Built-in preset (non-admin): read-only hint lives at the bottom of Preset details & folders
+    studio.bind('crown');
+    const builtinPane = getPane();
+    const builtinDetails = builtinPane.folders.find((f: any) => f.options?.title === 'Preset details & folders')!.folder;
+    const detailChildren = builtinDetails.element.querySelector('.tp-fldv_c')!.children;
+    expect(detailChildren[detailChildren.length - 1]!.classList.contains('studio-readonly-hint')).toBe(true);
+
+    // Admin mode on built-in preset: Save System + Exit Admin + studio-admin-active
+    const adminSetup = setupConsolidatedStudio({ admin: true });
+    adminSetup.studio.bind('crown');
+    const adminSaveEl = adminSetup.container.querySelector('.studio-preset-actions')!.querySelector('.studio-preset-save-btn')!;
+    expect(adminSaveEl.querySelector('.ui-icon')?.getAttribute('data-icon')).toBe('crown');
+    expect(adminSaveEl.querySelector('.tp-btnv_b')?.textContent).toBe('Save System');
+    const adminFooterBtn = adminSetup.container.querySelector('.studio-preset-footer-row')!.querySelector('.studio-icon-label')!;
+    expect(adminFooterBtn.classList.contains('studio-admin-active')).toBe(true);
+    expect(adminFooterBtn.querySelector('.tp-btnv_b')?.textContent).toBe('Exit Admin');
+
+    // Warp at WARP_OP_MAX (4 operators): inline Remove stays in .studio-warp-pick-row .studio-btn-group
+    const fourWarps = setupConsolidatedStudio({
+      warp: [newWarpOperator('radial'), newWarpOperator('swirl'), newWarpOperator('curl'), newWarpOperator('fold')],
+    });
+    fourWarps.studio.bind('user-33');
+    const pickRow = fourWarps.container.querySelector('.studio-warp-pick-row')!;
+    expect(pickRow).not.toBeNull();
+    expect(pickRow.querySelector('.studio-btn-group')).not.toBeNull();
+    expect(fourWarps.container.querySelector('.studio-warp-actions')).toBeNull();
+
+    // CSS contracts: joined groups, chevron folders, single caret + ellipsis selects, 4px card inset fix
+    expect(styleCss).toMatch(/\.studio\s+\.studio-btn-group\s*\{[^}]*display:\s*inline-flex;[^}]*gap:\s*0/);
+    expect(styleCss).toMatch(/\.studio\s+\.studio-btn-group\s*>\s*\*:not\(:first-child\)\s*\{\s*margin-left:\s*-1px;\s*\}/);
+    expect(styleCss).toMatch(/\.studio\s+\.tp-fldv_m\s*\{[^}]*border-right:\s*1\.75px\s+solid\s+var\(--text-muted\);[^}]*transform:\s*rotate\(-45deg\)/);
+    expect(styleCss).toMatch(/\.studio\s+\.tp-fldv\.tp-fldv-expanded\s*>\s*\.tp-fldv_b\s*>\s*\.tp-fldv_m\s*\{\s*transform:\s*rotate\(45deg\);\s*\}/);
+    expect(styleCss).toMatch(/\.studio\s+\.tp-lstv_s\s*\{[^}]*padding:\s*0\s+24px\s+0\s+6px;[^}]*text-overflow:\s*ellipsis/);
+    expect(styleCss).toMatch(/\.studio\s+\.studio-preset-anchor\s+\.tp-lstv_s/);
+    expect(appCss).toMatch(/\.studio\s+\.studio-preset-anchor\s+\.tp-lstv_s/);
+    expect(appCss).toMatch(/\.studio\s+\.tp-lstv_s\s*\{[^}]*text-overflow:\s*ellipsis/);
+    expect(styleCss).toMatch(/\.studio\s+\.studio-card\s+\.tp-lblv,\s*\.studio\s+\.tp-fldv_c\s+\.tp-lblv\s*\{\s*padding-left:\s*0;\s*padding-right:\s*0;\s*\}/);
+    expect(styleCss).toMatch(/\.studio\s+\.tp-fldv_c\s*>\s*\.tp-cntv\s*\{\s*margin-left:\s*0;\s*\}/);
+    expect(styleCss).toMatch(/\.studio\s+\.studio-preset-actions\s*>\s*\.studio-preset-save-btn\s*\{\s*flex:\s*1\.8\s+1\s+0;/);
   });
 });
