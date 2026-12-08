@@ -6,6 +6,7 @@
   left: 0;
   right: 0;
   z-index: 10;
+  flex: 0 0 auto;
   margin-top: auto;
   padding: var(--space-2) var(--space-3);
   min-height: 40px;
@@ -75,6 +76,12 @@
 .tp-rotv .tp-btnv.studio-control-highlight:focus-within {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
+}
+
+.tp-rotv .tp-lblv,
+.tp-rotv .tp-btnv,
+.tp-rotv .tp-fldv {
+  transition: none;
 }
 
 .tp-rotv .tp-lblv:hover,

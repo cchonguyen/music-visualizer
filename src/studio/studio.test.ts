@@ -5958,4 +5958,62 @@ describe('Stage 33 Slice 33.1: Compact Studio Consolidation, Quick-Switch Sectio
       showToastSpy.mockRestore();
     }
   });
+
+  it('enforces Slice 33.2 compact Studio CSS contract, sticky section bar, icon toolbars, and >=44px mobile touch targets', async () => {
+    const fsModule = 'node:fs';
+    const { readFileSync } = await import(/* @vite-ignore */ fsModule);
+    const styleCss: string = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+    const appCss: string = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
+    const uiStyleCss: string = readFileSync(new URL('../ui/style.css', import.meta.url), 'utf8');
+
+    // Zero backdrop-filter in Studio / app stylesheets
+    expect(styleCss).not.toMatch(/backdrop-filter/i);
+    expect(appCss).not.toMatch(/backdrop-filter/i);
+    expect(uiStyleCss).not.toMatch(/backdrop-filter/i);
+
+    // Compact 16:9 preset thumbnail and anchor
+    expect(styleCss).toContain('.studio-preset-anchor');
+    expect(styleCss).toMatch(/\.studio-preset-thumb\s*\{[^}]*max-height:\s*108px/);
+    expect(styleCss).toMatch(/\.studio-preset-thumb\s+img\s*\{[^}]*object-fit:\s*cover/);
+
+    // Sticky section bar, segmented tabs, dirty dot, and pinned fold actions
+    expect(styleCss).toMatch(/\.studio-section-bar\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0/);
+    expect(styleCss).toMatch(/\.studio-section-nav\s+\.ui-segmented__opt\[aria-selected="true"\]\s*\{[^}]*background:\s*var\(--accent\)[^}]*color:\s*var\(--on-accent\)/);
+    expect(styleCss).toMatch(/\.studio-section-fold-actions\s*\{[^}]*border-left:\s*1px\s+solid\s+var\(--line\)/);
+    expect(styleCss).toContain('.studio-tab-dirty-dot');
+    expect(styleCss).toMatch(/\.studio\s+\.studio-section-hidden\s*\{\s*display:\s*none\s*!important;\s*\}/);
+
+    // Compact header actions & inline icon toolbars (28px desktop, 16px/15px icons, subtle danger hover, armed delete)
+    expect(styleCss).toContain('.studio-head-actions');
+    expect(styleCss).toMatch(/\.studio-head-btn\s*\{[^}]*min-width:\s*28px;[^}]*min-height:\s*28px/);
+    expect(styleCss).toMatch(/\.studio\s+\.studio-icon-toolbar\s*\{[^}]*display:\s*flex;\s*flex-wrap:\s*nowrap/);
+    expect(styleCss).toMatch(/\.studio\s+\.studio-icon-only\s+\.tp-btnv_b,\s*\.studio\s+\.studio-icon-btn\s*\{[^}]*min-width:\s*28px;[^}]*min-height:\s*28px;[^}]*height:\s*28px/);
+    expect(styleCss).toContain('.studio .studio-inline-action-row');
+    expect(styleCss).toMatch(/\.studio\s+\.studio-delete-armed\s+\.tp-btnv_b[\s\S]*color:\s*var\(--warn\)/);
+    expect(styleCss).toMatch(/\.studio\s+\.studio-icon-btn\[aria-label\*="Delete"\]:hover[\s\S]*color:\s*var\(--bad\)/);
+    expect(appCss).toMatch(/\.studio\s+\.studio-icon-btn\s+\.ui-icon[\s\S]*width:\s*16px;\s*height:\s*16px/);
+    expect(appCss).toMatch(/\.studio\s+\.studio-section-fold-actions\s+\.ui-icon\s*\{\s*width:\s*15px;\s*height:\s*15px;\s*\}/);
+
+    // Compact desktop density and zero transitions on Studio parameter rows
+    expect(appCss).toMatch(/--tp-container-unit-size:\s*22px;\s*--tp-container-unit-spacing:\s*3px/);
+    expect(appCss).toMatch(/\.studio\s+\.tp-lblv[\s\S]*transition:\s*none/);
+    expect(uiStyleCss).toMatch(/\.tp-rotv\s+\.tp-lblv[\s\S]*transition:\s*none/);
+    expect(uiStyleCss).toMatch(/\.studio-helper-bar\s*\{[^}]*position:\s*sticky;[^}]*bottom:\s*0/);
+
+    // Mobile (<600px) >= 44px touch targets for header actions, section tabs, fold buttons, and icon toolbars
+    const mobileMatch = styleCss.match(/@media\s*\(max-width:\s*599px\)\s*\{[\s\S]*?\.studio\s+\.studio-inline-action-row\s+\.studio-icon-only\s*\{[^}]*\}/);
+    expect(mobileMatch).not.toBeNull();
+    const mobileBlock = mobileMatch![0];
+    expect(mobileBlock).toMatch(/\.studio\s+\.studio-head-btn\s*\{[^}]*min-width:\s*44px;\s*min-height:\s*44px/);
+    expect(mobileBlock).toMatch(/\.studio\s+\.studio-section-nav\s+\.ui-segmented__opt\s*\{\s*min-height:\s*44px;/);
+    expect(mobileBlock).toMatch(/\.studio\s+\.studio-section-fold-actions\s+\.studio-icon-only\s+\.tp-btnv_b\s*\{[^}]*min-width:\s*44px;\s*min-height:\s*44px;\s*height:\s*44px/);
+    expect(mobileBlock).toMatch(/\.studio\s+\.studio-inline-action-row\s+\.studio-icon-only\s*\{\s*width:\s*44px;\s*\}/);
+
+    // Ensure no raw hex or oklch color literals in Studio stylesheet sections
+    const studioStyleSlice = styleCss.slice(styleCss.indexOf('/* Studio (slice 9.3'));
+    for (const css of [studioStyleSlice, appCss, uiStyleCss]) {
+      expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(css).not.toMatch(/\boklch\s*\(/i);
+    }
+  });
 });
