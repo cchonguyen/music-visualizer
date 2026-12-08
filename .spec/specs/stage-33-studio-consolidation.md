@@ -2,7 +2,7 @@
 
 - **Atlas Coordinate:** `540`
 - **Status:** Locked Spec (Ready for Tier 3 Goldfish implementation)
-- **Slices:** `33.1` (Studio DOM/section architecture, inline Lucide icon toolbars, sticky fold controls, & American English copy), `33.2` (Compact Harness UI CSS density, icon-toolbar layout, & responsive touch targets)
+- **Slices:** `33.1` (Studio DOM/section architecture, inline Lucide icon toolbars, sticky fold controls, & American English copy), `33.2` (Compact Harness UI CSS density, icon-toolbar layout, & responsive touch targets), `33.3` (Live visual parity fixes)
 - **Scope Boundaries:** Studio UI & stylesheets only (`src/studio/studio.ts`, `src/studio/adminControls.ts`, `src/studio/studioView.ts`, `src/studio/controlBuilders.ts`, `src/studio/studio.test.ts`, `src/style.css`, `src/app.css`, `src/ui/style.css`). No changes to WebGL2 rendering, audio analysis, preset schema/format (keep internal storage/schema keys such as `'favourite'` tag values and `directorProfile.useGlobalColour` untouched), `index.html` HUD IDs, or `.harness/design-system/` kit files (`tokens.css`, `bundle.css`).
 
 ---
@@ -383,3 +383,33 @@ All styles in `src/style.css`, `src/app.css`, and `src/ui/style.css` MUST:
    - `.studio-icon-toolbar`, `.studio-icon-only`, and `.studio-icon-btn` style compact single-row icon toolbars (`28px` desktop) while `< 600px` preserves `>= 44px` touch targets for `.studio-head-btn`, `.studio-section-nav`, `.studio-section-fold-actions`, and `.studio-icon-only` / `.studio-icon-btn`.
    - `.studio-section-hidden` hides inactive sections.
    - Zero `backdrop-filter` in `src/style.css`, `src/app.css`, and `src/ui/style.css`.
+
+---
+
+## 11. Slice 33.3 Visual Parity Fixes
+
+Post-deployment browser inspection identified 7 concrete visual/layout parity bugs against the approved mockup. All 7 fixes are scoped to `src/studio/studio.ts`, `src/style.css`, `src/app.css`, and `src/studio/studio.test.ts` (zero `backdrop-filter`, Harness UI tokens only):
+
+1. **Single crisp downward caret on Tweakpane `<select>` (`.studio .tp-lstv_s`):**
+   - Global `select` styling in `src/style.css` (`min-height: 44px`, `padding: .4rem .8rem`, etc.) and `.studio .tp-lstv_s` (`line-height: var(--ui-text-lh)`) conflict with Tweakpane's native `.tp-lstv_s` / `.tp-lstv_m` layout, causing a second white `▾` to wrap below the selected text.
+   - Scope/override `.studio .tp-lstv_s` cleanly: `min-height: 0; height: var(--cnt-usz); line-height: var(--cnt-usz); padding: 0 22px 0 6px; border: 0; appearance: none;` and ensure `.tp-lstv_m` renders a single crisp right-aligned caret with zero wrapping.
+2. **Hide redundant Tweakpane root `Preset Studio` title bar (`.studio .tp-rotv_b`):**
+   - `.studio-head` already displays `Studio` + Pop-out/Close icons; Tweakpane's root `.tp-rotv_b` bar (`Preset Studio`, 33px tall) duplicates the header and wastes vertical space.
+   - Hide `.studio .tp-rotv_b { display: none; }` while keeping the root pane always expanded.
+3. **Full-width icon toolbar distribution (`.studio .studio-icon-toolbar > .tp-lblv`):**
+   - Tweakpane wraps each icon button in `.tp-lblv.tp-lblv-nol.studio-icon-only`, so `.studio-icon-toolbar > .tp-btnv` never matched, leaving buttons bunched on the left with ~140px empty space on the right.
+   - Update the selector to `.studio .studio-icon-toolbar > .tp-lblv` with `flex: 1 1 0; min-width: 0; padding: 0; margin: 0;` and set `.tp-lblv_v`, `.tp-btnv`, and `.tp-btnv_b` inside it to `width: 100%; min-width: 0;` so toolbars fill the row evenly.
+4. **Center `.studio-section-fold-actions` icons cleanly:**
+   - Remove `.tp-lblv` horizontal padding (`padding: 0`) inside `.studio .studio-section-fold-actions > .tp-lblv` so the Expand All / Collapse All buttons sit cleanly centered inside `28×28` without `.tp-btnv_b` overflowing `.tp-btnv`.
+5. **Prevent sticky scroll occlusion (`.studio-section-bar` covering `.studio-head`):**
+   - Make `.studio` `overflow: hidden` (flex column) and `.studio-body` `flex: 1 1 auto; min-height: 0; overflow-y: auto;` so `.studio-head` stays permanently pinned at the top, `.studio-helper-bar` stays pinned at the bottom, and `.studio-section-bar` (`position: sticky; top: 0`) sticks cleanly *below* `.studio-head` without ever occluding Pop-out/Close.
+6. **Inline `New warp operator` + `Add warp operator` (`+`) row on `Look` tab (`src/studio/studio.ts`):**
+   - Wrap the `New warp operator` selector and `Add warp operator` (`+`) icon button in `.studio-inline-action-row` (tagged `'look'`), matching `Add layer` + `Add this layer` on `Layers`, so `+` sits inline to the right of the dropdown instead of wrapping onto its own row.
+7. **Eliminate initial false-positive `Preset` dirty dot & compact read-only hint:**
+   - Ensure `.studio-tab-dirty-dot` on the `Preset` tab is hidden when Studio opens on an unmodified preset (only shown when the preset actually has unsaved edits).
+   - Compact `.studio-readonly-hint` in the `Preset` section (smaller padding and tighter line-height).
+
+### Slice 33.3 Tests (`src/studio/studio.test.ts`)
+- Verify CSS rules for `.studio .tp-lstv_s` (`min-height: 0`, `appearance: none`), `.studio .tp-rotv_b` (`display: none`), `.studio .studio-icon-toolbar > .tp-lblv`, `.studio .studio-section-fold-actions > .tp-lblv` (`padding: 0`), and `.studio` / `.studio-body` scroll containment (`overflow: hidden` / `overflow-y: auto`).
+- Verify `New warp operator` + `Add warp operator` are wrapped inside `.studio-inline-action-row` on the `Look` tab.
+- Verify `.studio-tab-dirty-dot` is `hidden === true` on initial open of an unmodified preset, and only becomes visible after an actual edit makes the preset dirty.

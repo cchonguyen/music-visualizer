@@ -6016,4 +6016,132 @@ describe('Stage 33 Slice 33.1: Compact Studio Consolidation, Quick-Switch Sectio
       expect(css).not.toMatch(/\boklch\s*\(/i);
     }
   });
+
+  it('enforces Slice 33.3 visual parity CSS rules (select caret, hidden root title bar, full-width toolbars, fold centering, sticky scroll containment, compact readonly hint)', async () => {
+    const fsModule = 'node:fs';
+    const { readFileSync } = await import(/* @vite-ignore */ fsModule);
+    const styleCss: string = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+    const appCss: string = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
+
+    // 1. Single crisp downward caret on Tweakpane <select>
+    expect(styleCss).toMatch(/\.studio\s+\.tp-lstv_s\s*\{[^}]*min-height:\s*0;[^}]*height:\s*var\(--cnt-usz\);[^}]*line-height:\s*var\(--cnt-usz\);[^}]*appearance:\s*none;/);
+    expect(styleCss).toMatch(/\.studio\s+\.tp-lstv_m\s*\{[^}]*position:\s*absolute;[^}]*pointer-events:\s*none;/);
+    expect(appCss).toMatch(/\.studio\s+\.tp-lstv_s\s*\{[^}]*min-height:\s*0;[^}]*line-height:\s*var\(--cnt-usz\);[^}]*appearance:\s*none;/);
+
+    // 2. Hide redundant Tweakpane root title bar
+    expect(styleCss).toMatch(/\.studio\s+\.tp-rotv_b\s*\{\s*display:\s*none;\s*\}/);
+
+    // 3. Full-width icon toolbar distribution via .tp-lblv
+    expect(styleCss).toMatch(/\.studio\s+\.studio-icon-toolbar\s*>\s*\.tp-lblv\s*\{[^}]*flex:\s*1\s+1\s+0;[^}]*min-width:\s*0;[^}]*padding:\s*0;[^}]*margin:\s*0;/);
+    expect(styleCss).toMatch(/\.studio\s+\.studio-icon-toolbar\s*>\s*\.tp-lblv\s+\.tp-btnv_b\s*\{[^}]*width:\s*100%;[^}]*min-width:\s*0;/);
+
+    // 4. Center .studio-section-fold-actions icons with zero .tp-lblv horizontal padding
+    expect(styleCss).toMatch(/\.studio\s+\.studio-section-fold-actions\s*>\s*\.tp-lblv\s*\{[^}]*width:\s*28px;[^}]*padding:\s*0;[^}]*margin:\s*0;/);
+
+    // 5. Sticky scroll containment (.studio overflow: hidden, .studio-body overflow-y: auto)
+    expect(styleCss).toMatch(/\.studio\s*\{[^}]*overflow:\s*hidden;/);
+    expect(styleCss).toMatch(/\.studio-body\s*\{[^}]*flex:\s*1\s+1\s+auto;[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;/);
+
+    // 7. Compact .studio-readonly-hint and hidden dirty dot default
+    expect(styleCss).toMatch(/\.studio-tab-dirty-dot\s*\{\s*display:\s*none;/);
+    expect(styleCss).toMatch(/\.studio-tab-dirty\s+\.studio-tab-dirty-dot:not\(\[hidden\]\)\s*\{\s*display:\s*inline-block;\s*\}/);
+    expect(appCss).toMatch(/\.studio-readonly-hint\s*\{[^}]*padding:\s*4px\s+8px;[^}]*font-size:\s*11px;[^}]*line-height:\s*1\.3;/);
+  });
+
+  it('wraps New warp operator + Add warp operator inside .studio-inline-action-row on Look tab', () => {
+    const { container, studio, getPane } = setupConsolidatedStudio();
+    studio.bind('user-33');
+    studio.setActiveSection('look');
+    const pane = getPane();
+
+    const addWarpRow = container.querySelector('.studio-add-warp-row');
+    expect(addWarpRow).not.toBeNull();
+    expect(addWarpRow!.classList.contains('studio-inline-action-row')).toBe(true);
+    expect(addWarpRow!.getAttribute('data-studio-section')).toBe('look');
+    expect(addWarpRow!.classList.contains('studio-section-hidden')).toBe(false);
+
+    const newWarpBinding = pane.bindings.find((b: any) => b.options?.label === 'New warp operator')!;
+    const addWarpBtn = pane.buttons.find((b: any) => b.title === 'Add warp operator')!;
+    expect(addWarpRow!.children).toEqual([newWarpBinding.element, addWarpBtn.element]);
+
+    const removeWarpBar = container.querySelector('.studio-warp-actions');
+    expect(removeWarpBar).not.toBeNull();
+    expect(removeWarpBar!.classList.contains('studio-icon-toolbar')).toBe(true);
+    expect(removeWarpBar!.getAttribute('data-studio-section')).toBe('look');
+    const removeWarpBtn = pane.buttons.find((b: any) => b.title === 'Remove warp operator')!;
+    expect(removeWarpBar!.children).toContain(removeWarpBtn.element);
+  });
+
+  it('keeps Preset tab dirty dot hidden on initial open of unmodified built-in preset (including after timer ticks) and shows it only after edits', () => {
+    vi.useFakeTimers();
+    try {
+      const host = {
+        setScene: vi.fn(),
+        removeScene: vi.fn(),
+        setFadeSeconds: vi.fn(),
+        setWeights: vi.fn(),
+        setPost: vi.fn(),
+        setTransition: vi.fn(),
+      };
+      const store = new Map<string, string>();
+      const storage = {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => void store.set(k, v),
+        removeItem: (k: string) => void store.delete(k),
+        clear: () => void store.clear(),
+        key: (i: number) => Array.from(store.keys())[i] ?? null,
+        get length() { return store.size; },
+      } as Storage;
+      const adminGateway = new AdminGateway({ mock: true, defaultAdmin: false });
+      const session = new PresetSession(host as any, SCHEMAS, storage, { adminGateway });
+      for (const b of ALL_PRESETS) session.addBuiltin(b.id, b.preset);
+
+      const container = createMockElement('div');
+      const body = createMockElement('div');
+      body.className = 'studio-body';
+      container.appendChild(body);
+      container.hidden = false;
+
+      let activePane: any = null;
+      const studio = new Studio(container as any, {
+        session,
+        switchTo: vi.fn(),
+        frameMs: () => 4.2,
+        paneFactory: () => {
+          activePane = createMockPane();
+          return activePane;
+        },
+      });
+
+      // Open on starter-vortex (transition.seconds = 0.32)
+      studio.bind('starter-vortex');
+      expect(session.isDirty('starter-vortex')).toBe(false);
+
+      const presetTab = container.querySelectorAll('.studio-section-tab').find((t) => t.getAttribute('data-section') === 'preset')!;
+      const dirtyDot = presetTab.querySelector('.studio-tab-dirty-dot')!;
+      expect(dirtyDot.hidden).toBe(true);
+      expect(presetTab.getAttribute('data-dirty')).toBe('false');
+      expect(presetTab.classList.contains('studio-tab-dirty')).toBe(false);
+
+      // Polling interval ticks must not falsely mark the preset dirty
+      vi.advanceTimersByTime(1500);
+      expect(session.isDirty('starter-vortex')).toBe(false);
+      expect(dirtyDot.hidden).toBe(true);
+      expect(presetTab.getAttribute('data-dirty')).toBe('false');
+      expect(presetTab.classList.contains('studio-tab-dirty')).toBe(false);
+
+      // Actual user edit marks preset dirty and shows dot
+      const transSec = activePane.bindings.find((b: any) => b.options?.label === 'Transition seconds')!;
+      transSec.target.seconds = 1.5;
+      transSec.fire('change', 1.5);
+      expect(session.isDirty('starter-vortex')).toBe(true);
+      expect(dirtyDot.hidden).toBe(false);
+      expect(presetTab.getAttribute('data-dirty')).toBe('true');
+      expect(presetTab.classList.contains('studio-tab-dirty')).toBe(true);
+
+      studio.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
