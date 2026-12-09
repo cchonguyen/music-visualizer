@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as toastModule from '../ui/toast';
-import { THUMB_DATA_PREFIX, ThumbnailCapture, createThumbnailStore } from '../ui/thumbnails';
+import {
+  THUMB_DATA_PREFIX,
+  ThumbnailCapture,
+  createThumbnailStore,
+  setActiveThumbnailCapture,
+} from '../ui/thumbnails';
 import {
   DELETE_CONFIRM_MS,
   deleteAnnouncement,
@@ -5832,6 +5837,7 @@ describe('Stage 33 Slice 33.1: Compact Studio Consolidation, Quick-Switch Sectio
       ['Delete folder', 'trash-2'],
       ['Save as…', 'file-plus'],
       ['Duplicate', 'copy'],
+      ['Recapture preview', 'camera'],
       ['Undo', 'undo-2'],
       ['Redo', 'redo-2'],
       ['Delete', 'trash-2'],
@@ -6485,5 +6491,63 @@ describe('Stage 33 Slice 33.1: Compact Studio Consolidation, Quick-Switch Sectio
     timers[2]!();
     expect(capture.captureIfDue({} as never, 0.8)).toBe(true);
     expect((previewFrame.querySelector('.studio-preset-thumb')!.querySelector('img') as any).src).toBe(`${THUMB_DATA_PREFIX}LIVE123`);
+  });
+
+  it('Slice 33.9: renders Recapture preview button in Preset toolbar and updates preview thumbnail on click', () => {
+    const showToastSpy = vi.spyOn(toastModule, 'showToast').mockImplementation(() => {});
+    try {
+      const { container, studio, getPane } = setupConsolidatedStudio();
+      studio.bind('user-33');
+      const pane = getPane();
+      const presetActionsRow = container.querySelector('.studio-preset-actions')!;
+      const recaptureBtn = pane.buttons.find((b: any) => b.title === 'Recapture preview')!;
+      expect(recaptureBtn).toBeDefined();
+      expect(presetActionsRow.contains(recaptureBtn.element)).toBe(true);
+
+      const innerBtn = recaptureBtn.element.querySelector('.tp-btnv_b')!;
+      expect(innerBtn.getAttribute('aria-label')).toBe('Recapture preview');
+      expect(innerBtn.querySelector('.ui-icon')?.getAttribute('data-icon')).toBe('camera');
+
+      recaptureBtn.element.dispatchEvent({ type: 'mouseenter' });
+      expect(studio.helperBar.textContent).toContain('Recapture preview');
+      expect(studio.helperBar.textContent).toContain(
+        'Capture a fresh preview screenshot of the live canvas for this preset.',
+      );
+      recaptureBtn.element.dispatchEvent({ type: 'mouseleave' });
+
+      // Without an active capture instance (e.g. pop-out window), show informative toast
+      setActiveThumbnailCapture(null);
+      recaptureBtn.fire('click');
+      expect(showToastSpy).toHaveBeenLastCalledWith('Open the main canvas window to recapture previews.', {
+        durationMs: 2200,
+      });
+
+      // With an active capture instance, queues immediate capture and updates .studio-preset-thumb on next frame
+      const capture = new ThumbnailCapture({
+        store: createThumbnailStore(localStorage),
+        encode: (() => `${THUMB_DATA_PREFIX}RECAP99`) as never,
+      });
+      setActiveThumbnailCapture(capture);
+
+      recaptureBtn.fire('click');
+      expect(showToastSpy).toHaveBeenLastCalledWith('Preview screenshot recaptured.', { durationMs: 1800 });
+      expect(capture.isDue()).toBe(true);
+      expect(capture.captureIfDue({} as never, 0)).toBe(true);
+
+      const previewFrame = container.querySelector('.studio-preset-preview-frame')!;
+      const updatedThumb = previewFrame.querySelector('.studio-preset-thumb')!;
+      expect(updatedThumb.classList.contains('studio-preset-thumb-fallback')).toBe(false);
+      expect((updatedThumb.querySelector('img') as any)?.src).toBe(`${THUMB_DATA_PREFIX}RECAP99`);
+
+      // Also present on built-in presets
+      studio.bind('crown');
+      const builtinActionsRow = container.querySelector('.studio-preset-actions')!;
+      const builtinRecapture = getPane().buttons.find((b: any) => b.title === 'Recapture preview')!;
+      expect(builtinRecapture).toBeDefined();
+      expect(builtinActionsRow.contains(builtinRecapture.element)).toBe(true);
+    } finally {
+      setActiveThumbnailCapture(null);
+      showToastSpy.mockRestore();
+    }
   });
 });

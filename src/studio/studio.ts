@@ -20,7 +20,7 @@ import type { ReactiveSliderHandle } from './reactiveSlider';
 import { MAX_LAYER_SEED, applyMashup, mutateSettings, newLayerSeed, randomiseLayerSettings, randomiseSettings } from '../presets/variation';
 import type { PresetSession, SessionEntry, UserPresetFolder } from '../presets/session';
 import { attachSwipeDismiss, exportLibraryFile, importLibraryFromPicker } from '../ui/controls';
-import { subscribeThumbnailCaptured } from '../ui/thumbnails';
+import { requestThumbnailRecapture, subscribeThumbnailCaptured } from '../ui/thumbnails';
 import { layoutFeedbackPost, type ParamSpec } from '../presets/schema';
 import { showToast } from '../ui/toast';
 import {
@@ -1768,6 +1768,21 @@ export class Studio {
       this.run(() => this.opts.switchTo(session.saveAs(id, `${preset.name} copy`)), 'Duplicated'),
     );
 
+    const recaptureBtn = addPresetActionBtn(
+      pane.addButton({ title: 'Recapture preview' }),
+      'camera',
+      'Recapture preview',
+      'Capture a fresh preview screenshot of the live canvas for this preset.',
+      'Capture a fresh 596×216 preview screenshot from the live canvas',
+    );
+    recaptureBtn.on('click', () => {
+      if (requestThumbnailRecapture(id)) {
+        showToast('Preview screenshot recaptured.', { durationMs: 1800 });
+      } else {
+        showToast('Open the main canvas window to recapture previews.', { durationMs: 2200 });
+      }
+    });
+
     const undo = addPresetActionBtn(
       pane.addButton({ title: 'Undo' }),
       'undo-2',
@@ -1827,13 +1842,14 @@ export class Studio {
         (saveEl as any).before(presetRow);
       }
       const undoRedoGroup = this.createBtnGroup(doc, [undo.element, redo.element]);
-      for (const el of [saveEl, saveAsBtn.element, duplicatePresetBtn.element, delPresetBtn?.element, promotePresetBtn?.element]) {
+      for (const el of [saveEl, saveAsBtn.element, duplicatePresetBtn.element, recaptureBtn.element, delPresetBtn?.element, promotePresetBtn?.element]) {
         (el as any)?.remove?.();
       }
       presetRow.append(
         saveEl,
         saveAsBtn.element,
         duplicatePresetBtn.element,
+        recaptureBtn.element,
         undoRedoGroup,
         ...(delPresetBtn ? [delPresetBtn.element] : []),
         ...(promotePresetBtn ? [promotePresetBtn.element] : []),
