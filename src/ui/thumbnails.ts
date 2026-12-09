@@ -149,7 +149,10 @@ export function thumbnailFallbackLabel(name: string): string {
 }
 
 /** Draws the source at THUMB_WIDTH x THUMB_HEIGHT and returns a JPEG data URL, or null if no 2D context. */
-export function encodeCanvasThumbnail(source: CanvasImageSource): string | null {
+export function encodeCanvasThumbnail(
+  source: CanvasImageSource,
+  opts?: { skipLumaCheck?: boolean },
+): string | null {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = THUMB_WIDTH;
@@ -167,7 +170,7 @@ export function encodeCanvasThumbnail(source: CanvasImageSource): string | null 
   } else {
     ctx.drawImage(source, 0, 0, THUMB_WIDTH, THUMB_HEIGHT);
   }
-  if (typeof ctx.getImageData === 'function') {
+  if (!opts?.skipLumaCheck && typeof ctx.getImageData === 'function') {
     try {
       const { data } = ctx.getImageData(0, 0, THUMB_WIDTH, THUMB_HEIGHT);
       if (computeImageMeanLuma(data) < THUMB_MIN_LUMA) return null;
@@ -179,10 +182,12 @@ export function encodeCanvasThumbnail(source: CanvasImageSource): string | null 
   return url.startsWith(THUMB_DATA_PREFIX) ? url : null;
 }
 
+export type ThumbnailEncoder = (source: CanvasImageSource, opts?: { skipLumaCheck?: boolean }) => string | null;
+
 export interface ThumbnailCaptureOptions {
   store: ThumbnailStore;
   delayMs?: number;
-  encode?: (source: CanvasImageSource) => string | null;
+  encode?: ThumbnailEncoder;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
 }
@@ -196,9 +201,10 @@ export class ThumbnailCapture {
   private timer: unknown = null;
   private armedId: string | null = null;
   private dueId: string | null = null;
+  private forceCapture = false;
   private retries = 0;
   private readonly delayMs: number;
-  private readonly encode: (source: CanvasImageSource) => string | null;
+  private readonly encode: ThumbnailEncoder;
   private readonly setTimer: (fn: () => void, ms: number) => unknown;
   private readonly clearTimer: (handle: unknown) => void;
 
@@ -223,12 +229,22 @@ export class ThumbnailCapture {
     this.timer = handle;
   }
 
+  /** Immediately queues a forced capture for `id` on the next rendered frame, bypassing audio/luma checks. */
+  captureNow(id: string): void {
+    this.cancel();
+    this.armedId = id;
+    this.dueId = id;
+    this.forceCapture = true;
+    this.retries = 0;
+  }
+
   /** Drops any pending or due capture. */
   cancel(): void {
     if (this.timer !== null) this.clearTimer(this.timer);
     this.timer = null;
     this.armedId = null;
     this.dueId = null;
+    this.forceCapture = false;
     this.retries = 0;
   }
 
@@ -237,15 +253,17 @@ export class ThumbnailCapture {
   }
 
   /**
-   * Per-frame hook. Returns immediately unless a capture is due and audio is active. Then reads `source` once,
-   * rejects dark frames with a retry cooldown, stores bright thumbnails, and notifies subscribers.
+   * Per-frame hook. Returns immediately unless a capture is due and audio is active (or forced). Then reads
+   * `source` once, rejects dark frames with a retry cooldown (unless forced), stores thumbnails, and notifies subscribers.
    */
   captureIfDue(source: CanvasImageSource, audioLevel = 1): boolean {
     const id = this.dueId;
     if (id === null) return false;
-    if (!(audioLevel >= THUMB_MIN_AUDIO_LEVEL)) return false;
+    const force = this.forceCapture;
+    if (!force && !(audioLevel >= THUMB_MIN_AUDIO_LEVEL)) return false;
+    this.forceCapture = false;
 
-    const url = this.encode(source);
+    const url = force ? this.encode(source, { skipLumaCheck: true }) : this.encode(source);
     if (url === null) {
       this.dueId = null;
       if (this.retries < THUMB_MAX_RETRIES) {
@@ -273,8 +291,23 @@ export class ThumbnailCapture {
   }
 }
 
+let activeCapture: ThumbnailCapture | null = null;
+
+/** Sets the active ThumbnailCapture instance used by `requestThumbnailRecapture`. */
+export function setActiveThumbnailCapture(capture: ThumbnailCapture | null): void {
+  activeCapture = capture;
+}
+
+/** Queues an immediate thumbnail recapture for `id` on the active capture instance. */
+export function requestThumbnailRecapture(id: string): boolean {
+  if (!activeCapture) return false;
+  activeCapture.captureNow(id);
+  return true;
+}
+
 /** A capture wired to the app's localStorage store, or null where there is none. */
 export function defaultThumbnailCapture(): ThumbnailCapture | null {
   const store = defaultThumbnailStore();
-  return store ? new ThumbnailCapture({ store }) : null;
+  activeCapture = store ? new ThumbnailCapture({ store }) : null;
+  return activeCapture;
 }

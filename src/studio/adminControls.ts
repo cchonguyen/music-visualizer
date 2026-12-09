@@ -41,7 +41,8 @@ export type StudioIconName =
   | 'folder-down'
   | 'folder-up'
   | 'sparkles'
-  | 'move-vertical';
+  | 'move-vertical'
+  | 'camera';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -157,6 +158,10 @@ const STUDIO_ICON_PATHS: Record<StudioIconName, readonly string[]> = {
     'M12 2v20',
     'm17 7-5-5-5 5',
     'm7 17 5 5 5-5',
+  ],
+  camera: [
+    'M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z',
+    'M12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   ],
 };
 

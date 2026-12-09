@@ -11,6 +11,8 @@ import {
   ThumbnailCapture,
   computeImageMeanLuma,
   createThumbnailStore,
+  requestThumbnailRecapture,
+  setActiveThumbnailCapture,
   subscribeThumbnailCaptured,
   thumbnailFallbackLabel,
 } from './thumbnails';
@@ -302,6 +304,47 @@ describe('ThumbnailCapture scheduling', () => {
       expect(listener).toHaveBeenCalledTimes(1);
     } finally {
       unsubscribe();
+    }
+  });
+
+  it('captureNow(id) marks due immediately, bypasses silent audioLevel = 0 and luma check, stores thumbnail, and notifies subscribers', () => {
+    const encodeSpy = vi.fn((_src: unknown, opts?: { skipLumaCheck?: boolean }) =>
+      opts?.skipLumaCheck ? img(260, 'F') : null,
+    );
+    const { capture, store, timers } = harness(encodeSpy);
+    const listener = vi.fn();
+    const unsubscribe = subscribeThumbnailCaptured(listener);
+
+    try {
+      capture.arm('other');
+      capture.captureNow('p1');
+      expect((timers[0] as unknown as { cleared: boolean }).cleared).toBe(true);
+      expect(capture.isDue()).toBe(true);
+
+      expect(capture.captureIfDue({} as never, 0)).toBe(true);
+      expect(encodeSpy).toHaveBeenCalledTimes(1);
+      expect(encodeSpy).toHaveBeenCalledWith(expect.anything(), { skipLumaCheck: true });
+      expect(store.get('p1')).toBe(img(260, 'F'));
+      expect(capture.isDue()).toBe(false);
+      expect(listener).toHaveBeenCalledWith('p1', img(260, 'F'));
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it('requestThumbnailRecapture(id) queues capture on active instance and returns false when none is active', () => {
+    setActiveThumbnailCapture(null);
+    expect(requestThumbnailRecapture('p1')).toBe(false);
+
+    const { capture, store } = harness(() => img(280, 'R'));
+    setActiveThumbnailCapture(capture);
+    try {
+      expect(requestThumbnailRecapture('p1')).toBe(true);
+      expect(capture.isDue()).toBe(true);
+      expect(capture.captureIfDue({} as never, 0)).toBe(true);
+      expect(store.get('p1')).toBe(img(280, 'R'));
+    } finally {
+      setActiveThumbnailCapture(null);
     }
   });
 });
