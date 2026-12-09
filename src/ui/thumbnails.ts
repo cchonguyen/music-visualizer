@@ -12,8 +12,43 @@ export const THUMB_QUALITY = 0.7;
 export const THUMB_MAX_BYTES = 30_000;
 /** Everything the thumbnail store may hold together. Oldest thumbnails are dropped first. */
 export const THUMB_MAX_TOTAL_BYTES = 1_000_000;
-export const THUMB_STORAGE_KEY = 'mv.preset-thumbnails.v1';
+export const THUMB_STORAGE_KEY = 'mv.preset-thumbnails.v2';
 export const THUMB_DATA_PREFIX = 'data:image/jpeg;base64,';
+/** Minimum active audio level (max of loudness/energy) before capturing a preset thumbnail. */
+export const THUMB_MIN_AUDIO_LEVEL = 0.12;
+/** Minimum mean perceived luminance (0..255) of the 160x90 thumbnail required to accept a capture. */
+export const THUMB_MIN_LUMA = 12;
+/** Cooldown before retrying after an audio-active frame was still too dark. */
+export const THUMB_RETRY_DELAY_MS = 1000;
+const THUMB_MAX_RETRIES = 5;
+
+type ThumbnailCapturedListener = (id: string, url: string) => void;
+const thumbnailListeners = new Set<ThumbnailCapturedListener>();
+
+/** Subscribes to live thumbnail captures. Returns an unsubscribe function. */
+export function subscribeThumbnailCaptured(fn: ThumbnailCapturedListener): () => void {
+  thumbnailListeners.add(fn);
+  return () => {
+    thumbnailListeners.delete(fn);
+  };
+}
+
+function notifyThumbnailCaptured(id: string, url: string): void {
+  for (const fn of [...thumbnailListeners]) {
+    fn(id, url);
+  }
+}
+
+/** Computes mean perceived luminance (0..255) across an RGBA pixel buffer. Returns 0 when empty. */
+export function computeImageMeanLuma(data: Uint8ClampedArray): number {
+  const pixelCount = Math.floor(data.length / 4);
+  if (pixelCount === 0) return 0;
+  let sum = 0;
+  for (let i = 0; i + 3 < data.length; i += 4) {
+    sum += 0.299 * data[i]! + 0.587 * data[i + 1]! + 0.114 * data[i + 2]!;
+  }
+  return sum / pixelCount;
+}
 
 interface StoredThumb {
   id: string;
@@ -122,6 +157,14 @@ export function encodeCanvasThumbnail(source: CanvasImageSource): string | null 
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
   ctx.drawImage(source, 0, 0, THUMB_WIDTH, THUMB_HEIGHT);
+  if (typeof ctx.getImageData === 'function') {
+    try {
+      const { data } = ctx.getImageData(0, 0, THUMB_WIDTH, THUMB_HEIGHT);
+      if (computeImageMeanLuma(data) < THUMB_MIN_LUMA) return null;
+    } catch {
+      // Ignore getImageData errors on restricted contexts and fall back to encoding.
+    }
+  }
   const url = canvas.toDataURL('image/jpeg', THUMB_QUALITY);
   return url.startsWith(THUMB_DATA_PREFIX) ? url : null;
 }
@@ -143,6 +186,7 @@ export class ThumbnailCapture {
   private timer: unknown = null;
   private armedId: string | null = null;
   private dueId: string | null = null;
+  private retries = 0;
   private readonly delayMs: number;
   private readonly encode: (source: CanvasImageSource) => string | null;
   private readonly setTimer: (fn: () => void, ms: number) => unknown;
@@ -175,6 +219,7 @@ export class ThumbnailCapture {
     this.timer = null;
     this.armedId = null;
     this.dueId = null;
+    this.retries = 0;
   }
 
   isDue(): boolean {
@@ -182,17 +227,39 @@ export class ThumbnailCapture {
   }
 
   /**
-   * Per-frame hook. Returns immediately unless a capture is due. Then reads `source` once, stores the thumbnail,
-   * and returns true when it was stored.
+   * Per-frame hook. Returns immediately unless a capture is due and audio is active. Then reads `source` once,
+   * rejects dark frames with a retry cooldown, stores bright thumbnails, and notifies subscribers.
    */
-  captureIfDue(source: CanvasImageSource): boolean {
+  captureIfDue(source: CanvasImageSource, audioLevel = 1): boolean {
     const id = this.dueId;
     if (id === null) return false;
+    if (!(audioLevel >= THUMB_MIN_AUDIO_LEVEL)) return false;
+
+    const url = this.encode(source);
+    if (url === null) {
+      this.dueId = null;
+      if (this.retries < THUMB_MAX_RETRIES) {
+        this.retries++;
+        const handle: unknown = this.setTimer(() => {
+          if (this.timer !== handle) return;
+          this.timer = null;
+          this.dueId = id;
+        }, THUMB_RETRY_DELAY_MS);
+        this.timer = handle;
+      } else {
+        this.armedId = null;
+        this.timer = null;
+      }
+      return false;
+    }
+
     this.dueId = null;
     this.armedId = null;
     this.timer = null;
-    const url = this.encode(source);
-    return url !== null && this.opts.store.put(id, url);
+    this.retries = 0;
+    if (!this.opts.store.put(id, url)) return false;
+    notifyThumbnailCaptured(id, url);
+    return true;
   }
 }
 

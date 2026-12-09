@@ -20,6 +20,7 @@ import type { ReactiveSliderHandle } from './reactiveSlider';
 import { MAX_LAYER_SEED, applyMashup, mutateSettings, newLayerSeed, randomiseLayerSettings, randomiseSettings } from '../presets/variation';
 import type { PresetSession, SessionEntry, UserPresetFolder } from '../presets/session';
 import { attachSwipeDismiss, exportLibraryFile, importLibraryFromPicker } from '../ui/controls';
+import { subscribeThumbnailCaptured } from '../ui/thumbnails';
 import { layoutFeedbackPost, type ParamSpec } from '../presets/schema';
 import { showToast } from '../ui/toast';
 import {
@@ -202,6 +203,8 @@ export class Studio {
   private adminGateway: IAdminGateway;
   private adminUnsubscribe?: () => void;
   private directorUnsubscribe?: () => void;
+  private thumbUnsubscribe?: () => void;
+  private previewFrameEl: HTMLElement | null = null;
   private adminBadgeEl: HTMLElement | null = null;
   /** All collapsible section and group folders in the active panel. */
   private sectionFolders: Array<{ expanded: boolean }> = [];
@@ -257,6 +260,10 @@ export class Studio {
         this.refresh();
       });
     }
+
+    this.thumbUnsubscribe = subscribeThumbnailCaptured((id, url) => {
+      this.refreshPresetThumbnail(id, url);
+    });
 
     const doc = container.ownerDocument ?? (typeof document !== 'undefined' ? document : null);
     this.body = container.querySelector<HTMLElement>('.studio-body') ?? container;
@@ -563,6 +570,34 @@ export class Studio {
     }
   }
 
+  /** Live-update the active preset's preview thumbnail in place without rebuilding the pane (Slice 33.7). */
+  private refreshPresetThumbnail(id: string, url: string): void {
+    if (!id || id !== this.id) return;
+    const frame =
+      this.previewFrameEl ??
+      this.container.querySelector?.<HTMLElement>('.studio-preset-preview-frame') ??
+      null;
+    if (!frame) return;
+    const entry = this.opts.session.get(id);
+    if (!entry) return;
+    const doc = frame.ownerDocument ?? this.getDoc();
+    if (!doc) return;
+    const nextThumb = buildStudioPresetThumb(doc, id, entry.preset.name, url);
+    const prevThumb = frame.querySelector?.('.studio-preset-thumb') ?? null;
+    if (prevThumb) {
+      if (typeof (prevThumb as { replaceWith?: (node: Node) => void }).replaceWith === 'function') {
+        (prevThumb as { replaceWith: (node: Node) => void }).replaceWith(nextThumb);
+      } else if (typeof (prevThumb as { before?: (node: Node) => void }).before === 'function') {
+        (prevThumb as { before: (node: Node) => void }).before(nextThumb);
+        (prevThumb as { remove?: () => void }).remove?.();
+      }
+    } else if (typeof frame.prepend === 'function') {
+      frame.prepend(nextThumb);
+    } else {
+      frame.append(nextThumb);
+    }
+  }
+
   /** Synchronize active preset state and optgroup hierarchy in the Studio UI (Slice 11.4). */
   syncActivePresetInUI(id?: string): void {
     const targetId = id ?? this.id;
@@ -801,6 +836,11 @@ export class Studio {
       this.adminUnsubscribe();
       this.adminUnsubscribe = undefined;
     }
+    if (this.thumbUnsubscribe) {
+      this.thumbUnsubscribe();
+      this.thumbUnsubscribe = undefined;
+    }
+    this.previewFrameEl = null;
     this.frameTimeBinding = null;
     this.linkMonitorBinding = null;
     this.pane?.dispose();
@@ -967,6 +1007,7 @@ export class Studio {
     this.openReactiveDrawer = null;
     this.reactiveTargets.clear();
     this.activeLinksHostEl = null;
+    this.previewFrameEl = null;
     const oldPane = this.pane;
     this.pane = null;
     this.body.replaceChildren();
@@ -1069,6 +1110,7 @@ export class Studio {
 
       const previewFrame = doc.createElement('div');
       previewFrame.className = 'studio-preset-preview-frame';
+      this.previewFrameEl = previewFrame;
       const thumb = buildStudioPresetThumb(doc, id, entry.preset.name);
 
       let categoryLabel = 'Custom';
