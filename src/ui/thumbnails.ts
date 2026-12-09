@@ -4,19 +4,19 @@
 // The pure parts (store, cap, capture timing) take injected storage, timers and encoder, so they run under Vitest's
 // node environment.
 
-export const THUMB_WIDTH = 160;
-export const THUMB_HEIGHT = 90;
+export const THUMB_WIDTH = 596;
+export const THUMB_HEIGHT = 216;
 export const THUMB_DELAY_MS = 3000;
-export const THUMB_QUALITY = 0.7;
-/** Largest single thumbnail (its data URL, in characters). A 160x90 JPEG is far below this. */
-export const THUMB_MAX_BYTES = 30_000;
+export const THUMB_QUALITY = 0.8;
+/** Largest single thumbnail (its data URL, in characters). A 596x216 JPEG is well below this. */
+export const THUMB_MAX_BYTES = 80_000;
 /** Everything the thumbnail store may hold together. Oldest thumbnails are dropped first. */
-export const THUMB_MAX_TOTAL_BYTES = 1_000_000;
-export const THUMB_STORAGE_KEY = 'mv.preset-thumbnails.v2';
+export const THUMB_MAX_TOTAL_BYTES = 2_000_000;
+export const THUMB_STORAGE_KEY = 'mv.preset-thumbnails.v3';
 export const THUMB_DATA_PREFIX = 'data:image/jpeg;base64,';
 /** Minimum active audio level (max of loudness/energy) before capturing a preset thumbnail. */
 export const THUMB_MIN_AUDIO_LEVEL = 0.12;
-/** Minimum mean perceived luminance (0..255) of the 160x90 thumbnail required to accept a capture. */
+/** Minimum mean perceived luminance (0..255) of the 596x216 thumbnail required to accept a capture. */
 export const THUMB_MIN_LUMA = 12;
 /** Cooldown before retrying after an audio-active frame was still too dark. */
 export const THUMB_RETRY_DELAY_MS = 1000;
@@ -156,7 +156,17 @@ export function encodeCanvasThumbnail(source: CanvasImageSource): string | null 
   canvas.height = THUMB_HEIGHT;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
-  ctx.drawImage(source, 0, 0, THUMB_WIDTH, THUMB_HEIGHT);
+  const srcW = Number((source as { width?: unknown }).width) || 0;
+  const srcH = Number((source as { height?: unknown }).height) || 0;
+  if (srcW > 0 && srcH > 0) {
+    const targetAspect = THUMB_WIDTH / THUMB_HEIGHT;
+    const srcAspect = srcW / srcH;
+    const cropW = srcAspect > targetAspect ? srcH * targetAspect : srcW;
+    const cropH = srcAspect > targetAspect ? srcH : srcW / targetAspect;
+    ctx.drawImage(source, (srcW - cropW) / 2, (srcH - cropH) / 2, cropW, cropH, 0, 0, THUMB_WIDTH, THUMB_HEIGHT);
+  } else {
+    ctx.drawImage(source, 0, 0, THUMB_WIDTH, THUMB_HEIGHT);
+  }
   if (typeof ctx.getImageData === 'function') {
     try {
       const { data } = ctx.getImageData(0, 0, THUMB_WIDTH, THUMB_HEIGHT);
