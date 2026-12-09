@@ -752,8 +752,8 @@ export class Compositor implements RenderLayer {
       if ((this.weights.get(name) ?? 0) === 0 && this.drawn.delete(name)) this.stale.add(name);
     }
     this.trimKept();
-    // Slice 21.6: reads the canvas only in the frame a thumbnail capture is due. Otherwise this is a flag check.
-    if (this.thumbnailCapture?.isDue()) this.thumbnailCapture.captureIfDue(gl.canvas);
+    // Slice 21.6 / 33.7: reads the canvas only in the frame a thumbnail capture is due and audio is active.
+    if (this.thumbnailCapture?.isDue()) this.thumbnailCapture.captureIfDue(gl.canvas, Math.max(frame.loudness, frame.energy));
   }
 
   /** Points a reused target object at a buffer. The same two objects are filled every frame. */

@@ -1,12 +1,17 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   THUMB_DATA_PREFIX,
   THUMB_DELAY_MS,
   THUMB_MAX_BYTES,
   THUMB_MAX_TOTAL_BYTES,
+  THUMB_MIN_AUDIO_LEVEL,
+  THUMB_MIN_LUMA,
+  THUMB_RETRY_DELAY_MS,
   THUMB_STORAGE_KEY,
   ThumbnailCapture,
+  computeImageMeanLuma,
   createThumbnailStore,
+  subscribeThumbnailCaptured,
   thumbnailFallbackLabel,
 } from './thumbnails';
 
@@ -205,5 +210,123 @@ describe('ThumbnailCapture scheduling', () => {
     capture.cancel();
     expect(capture.isDue()).toBe(false);
     expect(capture.captureIfDue({} as never)).toBe(false);
+  });
+
+  it('skips silent frames while staying due and captures once audio is active', () => {
+    let reads = 0;
+    const { capture, store, timers } = harness(() => {
+      reads++;
+      return img(300, 'A');
+    });
+    capture.arm('p1');
+    timers[0]!.fn();
+    expect(capture.isDue()).toBe(true);
+
+    // Silent / near-silent frames must not read pixels and must keep the capture pending.
+    expect(capture.captureIfDue({} as never, 0)).toBe(false);
+    expect(capture.captureIfDue({} as never, THUMB_MIN_AUDIO_LEVEL - 0.01)).toBe(false);
+    expect(reads).toBe(0);
+    expect(capture.isDue()).toBe(true);
+    expect(store.get('p1')).toBeUndefined();
+
+    // Once audio meets the threshold, capture proceeds.
+    expect(capture.captureIfDue({} as never, THUMB_MIN_AUDIO_LEVEL)).toBe(true);
+    expect(reads).toBe(1);
+    expect(capture.isDue()).toBe(false);
+    expect(store.get('p1')).toBe(img(300, 'A'));
+  });
+
+  it('schedules a retry after THUMB_RETRY_DELAY_MS when encode returns null for a dark frame and succeeds on bright frame', () => {
+    let dark = true;
+    let reads = 0;
+    const { capture, store, timers } = harness(() => {
+      reads++;
+      return dark ? null : img(320, 'B');
+    });
+
+    capture.arm('p1');
+    timers[0]!.fn();
+
+    // First audio-active frame is too dark -> rejected, schedules retry timer, no consecutive-frame reads.
+    expect(capture.captureIfDue({} as never, 0.5)).toBe(false);
+    expect(reads).toBe(1);
+    expect(capture.isDue()).toBe(false);
+    expect(store.get('p1')).toBeUndefined();
+    expect(timers).toHaveLength(2);
+    expect(timers[1]!.ms).toBe(THUMB_RETRY_DELAY_MS);
+
+    // Consecutive frames before retry fires do not read pixels.
+    expect(capture.captureIfDue({} as never, 0.8)).toBe(false);
+    expect(reads).toBe(1);
+
+    // Retry fires with a bright frame -> succeeds.
+    dark = false;
+    timers[1]!.fn();
+    expect(capture.isDue()).toBe(true);
+    expect(capture.captureIfDue({} as never, 0.6)).toBe(true);
+    expect(reads).toBe(2);
+    expect(store.get('p1')).toBe(img(320, 'B'));
+  });
+
+  it('caps dark-frame retries per activation so pitch-black presets do not loop forever', () => {
+    const { capture, timers } = harness(() => null);
+    capture.arm('p1');
+    timers[0]!.fn();
+
+    for (let i = 0; i < 10; i++) {
+      capture.captureIfDue({} as never, 0.9);
+      const last = timers[timers.length - 1]!;
+      if (i < 5) last.fn();
+    }
+    // 1 initial arm timer + 5 retry timers = 6 total timers.
+    expect(timers).toHaveLength(6);
+    expect(capture.isDue()).toBe(false);
+  });
+
+  it('notifies subscribeThumbnailCaptured listeners when a thumbnail is stored and stops after unsubscribe', () => {
+    const { capture, timers } = harness(() => img(250, 'S'));
+    const listener = vi.fn();
+    const unsubscribe = subscribeThumbnailCaptured(listener);
+
+    try {
+      capture.arm('p1');
+      timers[0]!.fn();
+      expect(capture.captureIfDue({} as never, 0.4)).toBe(true);
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(listener).toHaveBeenCalledWith('p1', img(250, 'S'));
+
+      unsubscribe();
+      capture.arm('p2');
+      timers[1]!.fn();
+      expect(capture.captureIfDue({} as never, 0.4)).toBe(true);
+      expect(listener).toHaveBeenCalledTimes(1);
+    } finally {
+      unsubscribe();
+    }
+  });
+});
+
+describe('computeImageMeanLuma', () => {
+  const rgbaBuffer = (pixels: number, r: number, g: number, b: number, a = 255) => {
+    const buf = new Uint8ClampedArray(pixels * 4);
+    for (let i = 0; i < buf.length; i += 4) {
+      buf[i] = r;
+      buf[i + 1] = g;
+      buf[i + 2] = b;
+      buf[i + 3] = a;
+    }
+    return buf;
+  };
+
+  it('returns 0 for empty or black RGBA buffers and expected luma for mid-gray and bright buffers', () => {
+    expect(computeImageMeanLuma(new Uint8ClampedArray(0))).toBe(0);
+    expect(computeImageMeanLuma(rgbaBuffer(16, 0, 0, 0))).toBe(0);
+
+    const midGray = computeImageMeanLuma(rgbaBuffer(16, 128, 128, 128));
+    expect(midGray).toBeCloseTo(128, 3);
+    expect(midGray).toBeGreaterThan(THUMB_MIN_LUMA);
+
+    const bright = computeImageMeanLuma(rgbaBuffer(16, 255, 255, 255));
+    expect(bright).toBeCloseTo(255, 3);
   });
 });

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as toastModule from '../ui/toast';
+import { THUMB_DATA_PREFIX, ThumbnailCapture, createThumbnailStore } from '../ui/thumbnails';
 import {
   DELETE_CONFIRM_MS,
   deleteAnnouncement,
@@ -6431,5 +6432,58 @@ describe('Stage 33 Slice 33.1: Compact Studio Consolidation, Quick-Switch Sectio
     expect(styleCss).toMatch(/\.studio\s+\.studio-card\s+\.tp-lblv,\s*\.studio\s+\.tp-fldv_c\s+\.tp-lblv\s*\{\s*padding-left:\s*0;\s*padding-right:\s*0;\s*\}/);
     expect(styleCss).toMatch(/\.studio\s+\.tp-fldv_c\s*>\s*\.tp-cntv\s*\{\s*margin-left:\s*0;\s*\}/);
     expect(styleCss).toMatch(/\.studio\s+\.studio-preset-actions\s*>\s*\.studio-preset-save-btn\s*\{\s*flex:\s*1\.8\s+1\s+0;/);
+  });
+
+  it('Slice 33.7: live-updates active preset preview thumbnail from fallback to img without rebuilding pane and cleans up on dispose()', () => {
+    const { container, studio, getPane, paneFactory } = setupConsolidatedStudio();
+    studio.bind('user-33');
+    const initialPane = getPane();
+    const initialPaneCalls = paneFactory.mock.calls.length;
+
+    const previewFrame = container.querySelector('.studio-preset-preview-frame')!;
+    const initialThumb = previewFrame.querySelector('.studio-preset-thumb')!;
+    expect(initialThumb.classList.contains('studio-preset-thumb-fallback')).toBe(true);
+    expect(initialThumb.querySelector('img')).toBeNull();
+
+    const timers: Array<() => void> = [];
+    let nextUrl = `${THUMB_DATA_PREFIX}LIVE123`;
+    const capture = new ThumbnailCapture({
+      store: createThumbnailStore(localStorage),
+      encode: (() => nextUrl) as never,
+      setTimer: (fn) => {
+        timers.push(fn);
+        return fn;
+      },
+      clearTimer: () => {},
+    });
+
+    // Capturing a non-active preset must not alter the active preset's thumbnail.
+    capture.arm('crown');
+    timers[0]!();
+    expect(capture.captureIfDue({} as never, 0.8)).toBe(true);
+    expect(previewFrame.querySelector('.studio-preset-thumb')!.classList.contains('studio-preset-thumb-fallback')).toBe(true);
+
+    // Capturing the active preset replaces the fallback in place without rebuilding the pane.
+    capture.arm('user-33');
+    timers[1]!();
+    expect(capture.captureIfDue({} as never, 0.8)).toBe(true);
+    expect(paneFactory.mock.calls.length).toBe(initialPaneCalls);
+    expect(getPane()).toBe(initialPane);
+
+    const updatedThumb = previewFrame.querySelector('.studio-preset-thumb')!;
+    expect(updatedThumb.classList.contains('studio-preset-thumb-fallback')).toBe(false);
+    expect(updatedThumb.getAttribute('data-preset-id')).toBe('user-33');
+    const imgEl = updatedThumb.querySelector('img') as any;
+    expect(imgEl).not.toBeNull();
+    expect(imgEl.src).toBe(`${THUMB_DATA_PREFIX}LIVE123`);
+    expect(previewFrame.querySelector('.studio-preset-preview-overlay')).not.toBeNull();
+
+    // After dispose(), thumbnail notifications no longer update the disposed Studio instance.
+    studio.dispose();
+    nextUrl = `${THUMB_DATA_PREFIX}AFTER_DISPOSE`;
+    capture.arm('user-33');
+    timers[2]!();
+    expect(capture.captureIfDue({} as never, 0.8)).toBe(true);
+    expect((previewFrame.querySelector('.studio-preset-thumb')!.querySelector('img') as any).src).toBe(`${THUMB_DATA_PREFIX}LIVE123`);
   });
 });
