@@ -13,24 +13,19 @@ Source plan: `/mnt/project-files/plans/projectm-ideas-implementation.md` (approv
 - `scaledBufferSize()` in `src/gl/size.ts` sizes the buffer. `src/render/scene.ts` reads `getRenderScale()` and resizes when the scale changes.
 - `src/render/frameBudget.ts` does not read the scale. It is a ring buffer of frame times checked against the 16.7 ms budget.
 
-## A3 Aspect correction toggle (built in slice 5.3)
-- Default on. Shapes stay round at non-16:9 sizes.
+## Status (checked 2026-12-14 against main): all of A1 to C4 shipped
+Everything below shipped, some under later stage numbers rather than the 5.x ids.
+- **A3 Aspect correction (5.3):** `getAspectCorrect` / `setAspectCorrect` in `src/render/compositor.ts`, saved as `mv.aspectCorrect`, default on.
+- **B1 Display time vs blend time (Stage 26):** optional `displaySec` and `blendSec` on the preset in `src/presets/format.ts`; `effectiveCycleOptions` in `src/presets/autoCycle.ts` applies `displaySec`.
+- **B2 Hard-cut mode (Stage 26):** `hardCut` in the auto-cycle options (beat mode) with a checkbox in `src/ui/controls.ts`. A blend of 0 s snaps the cut.
+- **B3 Transition styles:** `TRANSITIONS` in `src/render/compositor.ts` offers crossfade, wipe, dissolve, zoom and morph.
+- **C1 Per-pixel warp (Stage 18, 26):** warp field operators in `src/presets/warpOps.ts` (up to 4 per preset), with a radial exponent. Implemented as operators, not a lookup texture.
+- **C2 to C4 Shapes and waves (Stages 19, 27, 28):** the shape layer (`src/render/layers/shape.ts`, 3 to 12 sides, copy modes up to 16) and the waveform layer cover the intent. They are layer types, not a separate "up to 4 shapes" list.
 
-## B1 Display time vs blend time (shipped)
-- Preset JSON gains optional `displaySec` and `blendSec`. Today's defaults apply when absent.
-
-## B2 Hard-cut mode (shipped)
-- Beat-triggered switch with a minimum gap, using A1's sensitivity.
-
-## B3 Transition styles (shipped)
-- Crossfade, zoom-through, wipe, luma dissolve, chosen per preset. Behind one flag until verified.
-
-## C1 to C4 (shipped)
-- C1 per-pixel warp curve. C2 polygon shape schema (up to 4 shapes, 3 to 12 sides). C3 shape renderer. C4 up to 4 extra wave layers.
-- Phase C started after A and B were verified. B1 to B3 and C1 to C4 shipped across Stages 18, 19, 26 and 28 (see `.spec/HISTORY.md`).
-
-## Not started
-- Textured shapes, up to 1024 shape copies, `.milk` import and shared variables.
+## Not built (needs a new decision from Charlie)
+- Textured shapes that show the previous frame.
+- More than 16 shape copies (MilkDrop allows 1024).
+- `.milk` import and shared per-frame variables stay parked.
 
 ## Verify rule
 Each slice runs `npm run typecheck && npm test && npm run build`, once after the final edit. Real output goes in the PR description.
