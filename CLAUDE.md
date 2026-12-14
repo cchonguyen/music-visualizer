@@ -8,13 +8,13 @@
 - Scope and contracts: `.spec/SYSTEM_SPEC.md` (current). Decisions: `.spec/DECISIONS.md`.
 - Stack: plain TypeScript + Vite, raw WebGL2, Web Audio API, Tweakpane (Studio only), Vitest. Hosting: Cloudflare Workers static assets, plus a small Worker for the `/admin` routes (Cloudflare Access) and Supabase for system presets.
 - Live: https://music-visualizer.charliechonguyen.com (custom domain, owner approved 2026-11-04). Backup: https://music-visualizer.charliechonguyen.workers.dev
-- Status: Stages 1–33 built and verified (Stage 33: Studio consolidated into four quick-switch sections, Slices 33.1–33.9; deployed via GitHub Actions on merge) (custom domain and workers.dev). 31 numbered built-in presets plus Classics & Textures, 15 WebGL2 visual layer types (Reaction-Diffusion retired in Slice 15.10), Preset Studio with folders, pop-out Studio and music-reactive (⚡) controls, and the photosensitivity safety governor. Stage history: `.spec/HISTORY.md`. Run `npm test` for the current test count (1,860 tests in 82 files on 2026-12-14).
+- Status: Stages 1–33 built and verified (Stage 33: Studio consolidated into four quick-switch sections, Slices 33.1–33.9; deployed via GitHub Actions on merge) (custom domain and workers.dev). 31 numbered built-in presets plus Classics & Textures, 15 WebGL2 visual layer types (Reaction-Diffusion retired in Slice 15.10), Preset Studio with folders, pop-out Studio and music-reactive (⚡) controls, and the photosensitivity safety governor. Stage history: `.spec/HISTORY.md`. Run `npm test` for the current test count (1,864 tests in 82 files on 2026-12-14).
 - GitHub: https://github.com/cchonguyen/music-visualizer (branch `main`).
 
 ## Work Mode
 - Default is **Manager Mode** (`"workMode": "manager"` in `.spec/harness.json`): with no `[IN_PROGRESS]` slice, an edit outside `.spec/` raises a plan-lock warning. Open a slice first with `/spec`, `/quick-fix` or `node .harness/scripts/start-slice.mjs --adhoc`.
 - `"workMode": "vibe"` turns the plan lock off for this project.
-- One `[IN_PROGRESS]` line = **Slice Mode**: strict single-task lock on that slice's target files.
+- One `[IN_PROGRESS]` line = **Slice Mode**: an edit outside that slice's target files raises a scope warning, and `finish-slice.mjs` records it in a `Scope-Widened:` trailer.
 
 ## Project-Specific Commands
 - `npm run dev` — local dev server
