@@ -1,8 +1,7 @@
-# Session Handoff: Docs refresh (2026-12-14)
+# Session Handoff: Stale preset removal and sync (2026-12-14)
 
-- **Last Active Platform:** Claude project thread (docs only, no app code changed)
-- **Active Branch / State:** `claude/project-thread-mwymdx` off `main` `1daa650`. Stage 33 (Slices 33.1-33.9) is built and merged; nothing is in flight.
-- **Files Modified in Last Turn:** `CLAUDE.md`, `.spec/OVERVIEW.md`, `.spec/PROJECTM_SPEC.md`, `.spec/PROGRESS.md` (33.8 now says 596x216), this file.
-- **Verification Status:** Verified via finish-slice.mjs (Slice 33.485)
-- **Open audit issues:** #481 stale removed presets and uncleared cache, #482 duplicate preset sync code, #483 admin PATCH id rewrite and silent 204, #484 JWKS refetch amplification, #486 523 kB Studio chunk. (#485 is this docs slice.)
-- **Immediate Next Step:** Turn #481 and #482 into one slice (same sync code). Stage 22 build thread is unaffected.
+- **Last Active Platform:** Claude project thread
+- **Active Branch / State:** `claude/project-thread-rhvaig`, merged with `main`. Slice 33.481 fixes issues #481 and #482 in one PR. Stage 33 (33.1-33.9) and the docs refresh (33.485) are on main.
+- **What changed:** `syncSystemPresets` (`src/main.ts`) now uses one fetch path, `fetchRemotePresetsResult` in `src/presets/remotePresets.ts`. A successful answer is the full truth: cached presets missing from it are removed in the same visit, and the cache is saved even when the list is empty. A failed fetch leaves cache and session untouched. The duplicate apply and save in the startup `.then()` is gone.
+- **Verification Status:** typecheck passed; 1,864 tests in 82 files passed. No lint script exists.
+- **Open audit issues:** #483 admin PATCH id rewrite and silent 204, #484 JWKS refetch amplification, #486 523 kB Studio chunk.

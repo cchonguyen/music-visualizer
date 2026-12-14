@@ -147,17 +147,24 @@ export function clearCachedPresets(storage?: Storage): void {
   }
 }
 
+/** Result of one fetch of the active system preset list. `ok` is true only when the server answered with a valid list, even an empty one. */
+export interface RemotePresetsFetchResult {
+  ok: boolean;
+  records: RemotePresetRecord[];
+}
+
 /**
- * Asynchronously query PostgREST endpoint for active system presets.
- * Returns empty array and logs informational message on network or configuration failure.
+ * Query the PostgREST endpoint for the active system presets and say whether the answer can be trusted.
+ * `ok: false` (not configured, network error, HTTP error, malformed body) means "unknown", so callers must keep what they have.
+ * `ok: true` with no records means the server really has none.
  */
-export async function fetchRemotePresets(
+export async function fetchRemotePresetsResult(
   config: RemoteConfig = getRemoteConfig(),
   fetchFn: typeof fetch = fetch,
-): Promise<RemotePresetRecord[]> {
+): Promise<RemotePresetsFetchResult> {
   if (!config.supabaseUrl || !config.anonKey) {
     console.info('Using local/cached system presets (remote not configured).');
-    return [];
+    return { ok: false, records: [] };
   }
 
   const baseUrl = config.supabaseUrl.replace(/\/+$/, '');
@@ -175,15 +182,15 @@ export async function fetchRemotePresets(
 
     if (!response.ok) {
       console.warn(`Remote presets fetch failed: ${response.status} ${response.statusText}`);
-      return [];
+      return { ok: false, records: [] };
     }
 
     const data = await response.json();
     if (!Array.isArray(data)) {
-      return [];
+      return { ok: false, records: [] };
     }
 
-    return data
+    const records = data
       .filter((item: unknown): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
       .map((item) => ({
         id: String(item['id'] ?? ''),
@@ -194,10 +201,22 @@ export async function fetchRemotePresets(
         tags: Array.isArray(item['tags']) ? (item['tags'] as unknown[]).map(String) : [],
         updated_at: typeof item['updated_at'] === 'string' ? item['updated_at'] : new Date().toISOString(),
       }));
+    return { ok: true, records };
   } catch {
     console.info('Using local/cached system presets (network/offline fallback).');
-    return [];
+    return { ok: false, records: [] };
   }
+}
+
+/**
+ * Asynchronously query PostgREST endpoint for active system presets.
+ * Returns empty array and logs informational message on network or configuration failure.
+ */
+export async function fetchRemotePresets(
+  config: RemoteConfig = getRemoteConfig(),
+  fetchFn: typeof fetch = fetch,
+): Promise<RemotePresetRecord[]> {
+  return (await fetchRemotePresetsResult(config, fetchFn)).records;
 }
 
 /** Same-origin Worker proxy for system preset writes. The only write path: the Worker checks Cloudflare Access and holds the service key. */

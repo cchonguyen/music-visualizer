@@ -198,37 +198,47 @@ describe('Slice 11.5: Application Startup Sync & Offline Reconciliation Integrat
       expect(mockStudio.refreshPresetDropdown).toHaveBeenCalledTimes(1);
     });
 
-    it('respects soft-deleted remote presets by removing them from session', async () => {
+    const okFetch = (rows: unknown[]) =>
+      vi.fn().mockResolvedValue({ ok: true, json: async () => rows }) as unknown as typeof fetch;
+
+    it('removes a cached system preset the server no longer lists, in the same visit', async () => {
       const session = new PresetSession(host, SCHEMAS, storage);
       for (const b of ALL_PRESETS) session.addBuiltin(b.id, b.preset);
       session.applyRemoteSystemPresets([sampleRemotePreset]);
+      saveCachedPresets([sampleRemotePreset], storage);
       expect(session.get('remote-showcase-99')).toBeDefined();
 
       const mockStudio = { refreshPresetDropdown: vi.fn() };
-      const mockFetch = vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => [
-          {
-            id: 'remote-showcase-99',
-            name: 'Quantum Bloom',
-            subfolder: 'showcase',
-            preset_data: mockPresetData,
-            sort_order: 99,
-            tags: ['stage9'],
-            updated_at: '2026-11-08T06:00:00.000Z',
-            is_deleted: true,
-          },
-        ],
-      });
-
-      await syncSystemPresets(session, testConfig, {
-        storage,
-        fetchFn: mockFetch as unknown as typeof fetch,
-        studio: mockStudio,
-      });
+      const fetchFn = okFetch([]);
+      await syncSystemPresets(session, testConfig, { storage, fetchFn, studio: mockStudio });
 
       expect(session.get('remote-showcase-99')).toBeUndefined();
-      expect(mockStudio.refreshPresetDropdown).toHaveBeenCalled();
+      expect(loadCachedPresets(storage)?.presets).toEqual([]);
+      expect(mockStudio.refreshPresetDropdown).toHaveBeenCalledTimes(1);
+      expect(fetchFn).toHaveBeenCalledTimes(1);
+      expect((fetchFn as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![0]).toContain('is_deleted=eq.false');
+    });
+
+    it('keeps the cache when the fetch fails', async () => {
+      const session = new PresetSession(host, SCHEMAS, storage);
+      for (const b of ALL_PRESETS) session.addBuiltin(b.id, b.preset);
+      session.applyRemoteSystemPresets([sampleRemotePreset]);
+      saveCachedPresets([sampleRemotePreset], storage);
+
+      const failing = vi.fn().mockResolvedValue({ ok: false, status: 500, statusText: 'x' }) as unknown as typeof fetch;
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      await syncSystemPresets(session, testConfig, { storage, fetchFn: failing });
+
+      expect(session.get('remote-showcase-99')).toBeDefined();
+      expect(loadCachedPresets(storage)?.presets).toHaveLength(1);
+    });
+
+    it('applies and caches each fetched preset once', async () => {
+      const session = new PresetSession(host, SCHEMAS, storage);
+      const applySpy = vi.spyOn(session, 'applyRemoteSystemPresets');
+      await syncSystemPresets(session, testConfig, { storage, fetchFn: okFetch([sampleRemotePreset]) });
+      expect(applySpy).toHaveBeenCalledTimes(1);
+      expect(loadCachedPresets(storage)?.presets.map((p) => p.id)).toEqual(['remote-showcase-99']);
     });
   });
 
