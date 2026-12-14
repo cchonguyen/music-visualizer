@@ -13,6 +13,7 @@ import {
   saveCachedPresets,
   clearCachedPresets,
   fetchRemotePresets,
+  fetchRemotePresetsResult,
   upsertRemotePreset,
   softDeleteRemotePreset,
 } from '../remotePresets';
@@ -327,5 +328,24 @@ describe('system preset writes go through the Worker proxy only', () => {
     expect(upsert).toEqual({ success: false, error: 'Failed to fetch' });
     const del = await softDeleteRemotePreset('target-id', mockFetch as unknown as typeof fetch);
     expect(del).toEqual({ success: false, error: 'Failed to fetch' });
+  });
+});
+
+describe('fetchRemotePresetsResult', () => {
+  it('reports ok with no records for an empty server list', async () => {
+    const f = vi.fn().mockResolvedValue({ ok: true, json: async () => [] });
+    expect(await fetchRemotePresetsResult(testConfig, f as unknown as typeof fetch)).toEqual({ ok: true, records: [] });
+  });
+
+  it('reports not ok on HTTP errors, malformed bodies and network failures', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const http = vi.fn().mockResolvedValue({ ok: false, status: 500, statusText: 'x' });
+    const bad = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+    const net = vi.fn().mockRejectedValue(new Error('offline'));
+    for (const f of [http, bad, net]) {
+      expect((await fetchRemotePresetsResult(testConfig, f as unknown as typeof fetch)).ok).toBe(false);
+    }
+    expect((await fetchRemotePresetsResult({ supabaseUrl: '', anonKey: '' })).ok).toBe(false);
   });
 });

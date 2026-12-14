@@ -69,7 +69,7 @@ function isVerifiedAdminSignal(value: unknown): boolean {
 import {
   loadCachedPresets,
   saveCachedPresets,
-  normalizeSubfolder,
+  fetchRemotePresetsResult,
   upsertRemotePreset,
   softDeleteRemotePreset,
   type RemotePresetRecord,
@@ -98,51 +98,23 @@ export async function syncSystemPresets(
   try {
     const fetchFn = options.fetchFn ?? (typeof fetch !== 'undefined' ? fetch : undefined);
     if (!fetchFn) return [];
-    if (!config.supabaseUrl || !config.anonKey) {
-      console.info('Using local/cached system presets (remote not configured).');
-      return [];
-    }
 
-    const baseUrl = config.supabaseUrl.replace(/\/+$/, '');
-    const url = `${baseUrl}/rest/v1/system_presets?select=id,name,subfolder,preset_data,sort_order,tags,updated_at,is_deleted&order=sort_order.asc,updated_at.desc`;
+    const { ok, records } = await fetchRemotePresetsResult(config, fetchFn);
+    // A failed or unknown answer keeps whatever is cached and applied.
+    if (!ok) return [];
 
-    const response = await fetchFn(url, {
-      method: 'GET',
-      headers: {
-        apikey: config.anonKey,
-        Authorization: `Bearer ${config.anonKey}`,
-        Accept: 'application/json',
-      },
-    });
+    // The server's active list is the full truth: anything cached that is no longer in it was removed.
+    const activeIds = new Set(records.map((r) => r.id));
+    const cached = loadCachedPresets(options.storage);
+    const removed = (cached?.presets ?? [])
+      .filter((r) => !activeIds.has(r.id))
+      .map((r) => ({ ...r, is_deleted: true }));
 
-    if (!response.ok) {
-      console.warn(`Remote presets fetch failed: ${response.status} ${response.statusText}`);
-      return [];
-    }
-
-    const data = await response.json();
-    if (!Array.isArray(data)) return [];
-
-    const records: RemotePresetRecord[] = data
-      .filter((item: unknown): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
-      .map((item) => ({
-        id: String(item['id'] ?? ''),
-        name: String(item['name'] || item['id'] || ''),
-        subfolder: normalizeSubfolder(item['subfolder']),
-        preset_data: item['preset_data'] as Preset,
-        sort_order: typeof item['sort_order'] === 'number' ? item['sort_order'] : 0,
-        tags: Array.isArray(item['tags']) ? (item['tags'] as unknown[]).map(String) : [],
-        updated_at: typeof item['updated_at'] === 'string' ? item['updated_at'] : new Date().toISOString(),
-        ...(item['is_deleted'] !== undefined ? { is_deleted: Boolean(item['is_deleted']) } : {}),
-      }));
-
-    if (records.length > 0) {
-      session.applyRemoteSystemPresets(records);
-      const activeRecords = records.filter((r) => !r.is_deleted);
-      saveCachedPresets(activeRecords, options.storage);
-      if (options.studio && typeof options.studio.refreshPresetDropdown === 'function') {
-        options.studio.refreshPresetDropdown();
-      }
+    session.applyRemoteSystemPresets([...removed, ...records]);
+    // Save even an empty list so a fully emptied server clears the cache.
+    saveCachedPresets(records, options.storage);
+    if (options.studio && typeof options.studio.refreshPresetDropdown === 'function') {
+      options.studio.refreshPresetDropdown();
     }
     return records;
   } catch {
@@ -492,17 +464,9 @@ function start(): void {
     // Background asynchronous sync of system presets with local cache persistence.
     // The bridge refreshes the Studio dropdown only if the Studio has been loaded.
     const studioBridge = { refreshPresetDropdown: () => studioPanel?.refreshPresetDropdown() };
-    syncSystemPresets(liveSession, getRemoteConfig(), { storage: safeStorage(), studio: studioBridge })
-      .then((records) => {
-        if (records && records.length > 0) {
-          liveSession.applyRemoteSystemPresets(records);
-          saveCachedPresets(records, safeStorage());
-          studioPanel?.refreshPresetDropdown();
-        }
-      })
-      .catch(() => {
-        console.info('Using local/cached system presets.');
-      });
+    syncSystemPresets(liveSession, getRemoteConfig(), { storage: safeStorage(), studio: studioBridge }).catch(() => {
+      console.info('Using local/cached system presets.');
+    });
     // Studio button and E key share one toggle. Escape closes Studio unless the shortcuts dialog is open.
     const toggleStudio = () => {
       setStudioOpen(!isStudioOpen());
