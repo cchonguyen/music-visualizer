@@ -12,7 +12,7 @@
 - GitHub: https://github.com/cchonguyen/music-visualizer (branch `main`).
 
 ## Work Mode
-- Default is **Manager Mode** (`"workMode": "manager"` in `.spec/harness.json`): no `[IN_PROGRESS]` slice means no edits outside `.spec/` until a task is planned. Every change in this repo is a slice, including one-file tweaks (standing rule, Charlie); do not use the quick-fix path here.
+- Default is **Manager Mode** (`"workMode": "manager"` in `.spec/harness.json`): with no `[IN_PROGRESS]` slice, an edit outside `.spec/` raises a plan-lock warning. Open a slice first with `/spec`, `/quick-fix` or `node .harness/scripts/start-slice.mjs --adhoc`.
 - `"workMode": "vibe"` turns the plan lock off for this project.
 - One `[IN_PROGRESS]` line = **Slice Mode**: strict single-task lock on that slice's target files.
 
@@ -26,9 +26,6 @@
 - `npm run deploy:ci` — CI-only deploy script used by GitHub Actions
 - Free-model slices: `~/OpenBot/Agents/agent-29a801b6-9741-4a30-91c7-ffeb35065c9e/scripts/run-slice.sh <id> <model>` (OpenBot's bundled OpenCode)
 
-## Autonomous Issue Lifecycle
-When instructed to work on any feature or fix:
-1. Search open issues via `gh issue list` to identify the matching issue ID.
-2. Link work by starting the branch from the issue: `gh issue develop <id> --checkout`.
-3. In every commit and pull request body, append `Closes #<id>`.
-4. Keep all responses to a single line: what changed and the PR link.
+## Issues
+- When a slice already has an issue, put `Closes #<id>` in the pull request body. Otherwise the harness gate opens and links one from the pull request.
+- Read and edit issues with `gh api` (REST). `gh issue` commands do not work in cloud threads.
