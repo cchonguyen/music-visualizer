@@ -3,7 +3,7 @@
 This file is the app's own. Sync never touches it. Each line below is a departure from a kit default, or a choice the kit leaves to the app.
 
 ## Choices the app owns
-- **Signature hue:** `neon-azure` (`data-accent="azure"` on `<html>`). The kit's hue table also lists azure for Media Recommendation. The two apps are separate products, so sharing a hue is accepted.
+- **Accent:** azure (`data-accent="azure"` on `<html>`, the kit's legacy `neon-azure` alias), kept from before the playbook. Media Recommendation also uses azure. The two apps are separate products, so sharing an accent is accepted. Neon itself is only a spotlight, at most two pieces per page.
 - **Density:** comfortable (`data-density="comfortable"`).
 - **Voice warmth:** plain and brief, as in `voice.md`. No celebration copy.
 - **Fonts:** system fonts only, no Newsreader or JetBrains Mono. Reason: a real-time visualizer should start fast and has no long reading text.
